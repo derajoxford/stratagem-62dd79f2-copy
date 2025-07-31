@@ -1,3 +1,4 @@
+
 import React, { useState, useEffect } from "react";
 import { User, Nation, Military, Resource, GameState, City } from "@/api/entities";
 import { Loader2, ShieldX } from "lucide-react";
@@ -25,17 +26,24 @@ export default function DashboardPage() {
 
   const loadDashboardData = async () => {
     setLoading(true);
+    let currentUser;
     try {
-      const currentUser = await User.me();
+      currentUser = await User.me();
       setUser(currentUser);
+    } catch (error) {
+      // User is not logged in.
+      setLoading(false);
+      return;
+    }
 
-      if (currentUser.is_banned) {
-        setIsBanned(true);
-        setMyNation(null);
-        setLoading(false);
-        return;
-      }
+    if (currentUser.is_banned) {
+      setIsBanned(true);
+      setMyNation(null);
+      setLoading(false);
+      return;
+    }
 
+    try {
       const nations = await Nation.filter({ created_by: currentUser.email, active: true });
       if (nations && nations.length > 0) {
         const nation = nations[0];
@@ -56,10 +64,11 @@ export default function DashboardPage() {
         setMyNation(null);
       }
     } catch (error) {
-      console.error("Error loading dashboard data:", error);
+      console.error("Error loading nation data:", error);
       setMyNation(null); // Ensure no stale data
+    } finally {
+      setLoading(false);
     }
-    setLoading(false);
   };
 
   if (loading) {

@@ -19,69 +19,30 @@ import {
 } from "@/components/ui/table";
 
 function CronJobSetupInstructions() {
-    const [functionUrl, setFunctionUrl] = useState('');
-
-    useEffect(() => {
-        const url = `${window.location.origin}/api/functions/autoScheduledProcessor`;
-        setFunctionUrl(url);
-    }, []);
-
-    const copyToClipboard = (text) => {
-        navigator.clipboard.writeText(text);
-    };
-
     return (
         <div className="space-y-4 p-4 border border-green-500/30 bg-green-900/20 rounded-lg">
             <h4 className="text-lg font-medium text-green-400 flex items-center gap-2">
                 <CheckCircle className="w-5 h-5" />
-                Automation Ready
+                Automatic Turn Processing Active
             </h4>
             <p className="text-sm text-slate-300">
-                The game's auto-processor is ready. To enable fully automatic turn processing, set up a cron job using an external service like <a href="https://cron-job.org/" target="_blank" rel="noopener noreferrer" className="underline hover:text-amber-400">cron-job.org</a>.
+                The game now processes turns automatically when players are online! No external cron job needed.
             </p>
-            <p className="text-sm text-slate-300">
-                You only need to do this once. This service will call the function every 5 minutes to keep your game running.
-            </p>
-
-            <div className="space-y-3 pt-3 mt-3 border-t border-slate-700">
-                <h5 className="font-semibold text-white">Cron Job Configuration:</h5>
-                
-                <div className="space-y-1">
-                    <Label className="text-slate-400 text-xs">URL to call:</Label>
-                    <div className="flex items-center gap-2">
-                        <Input
-                            readOnly
-                            value={functionUrl}
-                            className="bg-slate-800 border-slate-600 text-white text-sm"
-                        />
-                        <Button variant="outline" size="sm" onClick={() => copyToClipboard(functionUrl)} className="text-slate-400 border-slate-600 hover:bg-slate-700">Copy</Button>
-                    </div>
-                </div>
-
-                <div className="space-y-1">
-                    <Label className="text-slate-400 text-xs">Schedule / Cron Expression:</Label>
-                     <div className="flex items-center gap-2">
-                        <Input
-                            readOnly
-                            value="*/5 * * * *"
-                            className="bg-slate-800 border-slate-600 text-white text-sm"
-                        />
-                        <Button variant="outline" size="sm" onClick={() => copyToClipboard('*/5 * * * *')} className="text-slate-400 border-slate-600 hover:bg-slate-700">Copy</Button>
-                    </div>
-                     <p className="text-xs text-slate-500">This means "every 5 minutes".</p>
-                </div>
-                
-                <div className="space-y-1">
-                    <Label className="text-slate-400 text-xs">Custom Header (for security):</Label>
-                    <p className="text-sm text-slate-300">You must add a custom request header:</p>
-                    <ul className="list-disc list-inside text-sm text-slate-300 pl-2 space-y-1">
-                        <li>Header Name: <code className="bg-slate-800 px-2 py-1 rounded">Authorization</code></li>
-                        <li>Header Value: <code className="bg-slate-800 px-2 py-1 rounded">Bearer YOUR_CRON_SECRET</code></li>
-                    </ul>
-                    <p className="text-xs text-slate-400">
-                        Replace <code className="bg-slate-800 px-1 rounded">YOUR_CRON_SECRET</code> with the secret key you created in the workspace settings.
-                    </p>
-                </div>
+            <div className="space-y-2">
+                <p className="text-sm text-slate-300">
+                    ✅ <strong>Catch-up on Login:</strong> All missed turns are processed when a player logs in.
+                </p>
+                <p className="text-sm text-slate-300">
+                    ✅ <strong>Live Processing:</strong> Turns continue to process in real-time when users are online.
+                </p>
+                <p className="text-sm text-slate-300">
+                    ✅ <strong>Guaranteed Offline Progress:</strong> Your nation will always accumulate resources, even when you're away.
+                </p>
+            </div>
+            <div className="p-3 bg-blue-500/20 border border-blue-500/30 rounded-lg">
+                <p className="text-sm text-blue-300">
+                    <strong>How it works:</strong> The game state is checked on load. If turns were missed, they are processed immediately. Then, the live timer takes over.
+                </p>
             </div>
         </div>
     );
@@ -260,9 +221,25 @@ function TurnManagement() {
                     }
 
                     const actionPointsPerTurn = gameConfig?.war_settings?.action_points_per_turn || 1;
+                    const maxActionPointsDuringWar = gameConfig?.war_settings?.max_action_points_during_war || null;
+
+                    let newActionPoints = (nation.action_points || 0) + actionPointsPerTurn;
+                    
+                    // Cap action points if maxActionPointsDuringWar is defined and the nation is involved in a war
+                    const activeWars = await War.filter({
+                        $or: [
+                            { attacking_nation_id: nation.id, status: 'active' },
+                            { defending_nation_id: nation.id, status: 'active' }
+                        ]
+                    });
+
+                    if (activeWars.length > 0 && maxActionPointsDuringWar !== null) {
+                        newActionPoints = Math.min(newActionPoints, maxActionPointsDuringWar);
+                    }
+
                     await Nation.update(nation.id, {
                         treasury: (nation.treasury || 0) + totalNationIncome,
-                        action_points: (nation.action_points || 0) + actionPointsPerTurn
+                        action_points: newActionPoints
                     });
                     
                     if (Object.keys(resourceUpdates).length > 0) {
@@ -414,6 +391,7 @@ function PowerSystemConfig() {
                     war_settings: {},
                     unit_costs: {},
                     unit_resource_requirements: {},
+                    power_plant_settings: {},
                     city_creation_base_cost: 500000,
                     city_creation_scaling_factor: 1.5,
                     infrastructure_cost_per_point: 1000, 
@@ -572,8 +550,10 @@ function WarManagement() {
             setConfig(gameConfig);
             setWarSettings(gameConfig?.war_settings || {
                 initial_resistance: 25,
-                action_points_per_turn: 1,
-                war_declaration_cost: 1000000
+                war_declaration_cost: 1000000,
+                action_points_per_turn: 1, // Default value
+                max_action_points_during_war: 3, // Default value
+                war_declaration_action_points: 3, // New default value
             });
         } catch (error) {
             setFeedback({ type: 'error', message: 'Failed to load war settings.' });
@@ -634,15 +614,16 @@ function WarManagement() {
                     War System Configuration
                 </CardTitle>
             </CardHeader>
-            <CardContent className="space-y-6">
+            <CardContent className="space-y-8">
                 {feedback && (
                     <div className={`p-3 rounded-lg text-sm ${feedback.type === 'success' ? 'bg-green-500/20 text-green-400' : 'bg-red-500/20 text-red-400'}`}>
                         {feedback.message}
                     </div>
                 )}
                 
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                    <div className="space-y-4">
+                <div>
+                    <h4 className="text-lg font-semibold text-amber-400 mb-4">Core War Settings</h4>
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                         <div className="space-y-2">
                             <Label htmlFor="initial-resistance" className="text-slate-300">Initial Resistance Points</Label>
                             <Input 
@@ -652,21 +633,8 @@ function WarManagement() {
                                 onChange={e => handleChange('initial_resistance', e.target.value)} 
                                 className="bg-slate-700 border-slate-600 text-white"
                             />
-                            <p className="text-xs text-slate-400">How many resistance points each nation starts with in war</p>
+                            <p className="text-xs text-slate-400">Resistance points each nation starts a war with.</p>
                         </div>
-
-                        <div className="space-y-2">
-                            <Label htmlFor="action-points" className="text-slate-300">Action Points Per Turn</Label>
-                            <Input 
-                                id="action-points"
-                                type="number" 
-                                value={warSettings.action_points_per_turn || 1} 
-                                onChange={e => handleChange('action_points_per_turn', e.target.value)} 
-                                className="bg-slate-700 border-slate-600 text-white"
-                            />
-                            <p className="text-xs text-slate-400">How many actions each nation can take per turn during war</p>
-                        </div>
-
                         <div className="space-y-2">
                             <Label htmlFor="war-cost" className="text-slate-300">War Declaration Cost ($)</Label>
                             <Input 
@@ -676,30 +644,55 @@ function WarManagement() {
                                 onChange={e => handleChange('war_declaration_cost', e.target.value)} 
                                 className="bg-slate-700 border-slate-600 text-white"
                             />
-                            <p className="text-xs text-slate-400">Cost to declare war on another nation</p>
-                        </div>
-                    </div>
-
-                    <div className="space-y-4">
-                        <h3 className="text-lg font-medium text-white">War System Overview</h3>
-                        <div className="bg-slate-700/50 p-4 rounded-lg space-y-2">
-                            <div className="text-sm text-slate-300">
-                                <strong>How Wars Work:</strong>
-                            </div>
-                            <ul className="text-xs text-slate-400 space-y-1 list-disc list-inside">
-                                <li>Nations start with {warSettings.initial_resistance || 25} resistance points</li>
-                                <li>Each turn, nations get {warSettings.action_points_per_turn || 1} action point(s)</li>
-                                <li>Actions reduce enemy resistance points</li>
-                                <li>War ends when one side reaches 0 resistance</li>
-                                <li>Declaring war costs ${(warSettings.war_declaration_cost || 1000000).toLocaleString()}</li>
-                            </ul>
+                            <p className="text-xs text-slate-400">The treasury cost to initiate a new war.</p>
                         </div>
                     </div>
                 </div>
 
-                <Button onClick={handleSave} disabled={isSaving} className="bg-blue-600 hover:bg-blue-700">
-                    {isSaving ? "Saving..." : "Save War Settings"}
-                </Button>
+                <div>
+                    <h4 className="text-lg font-semibold text-amber-400 mb-4">Action Point Rules</h4>
+                    <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+                        <div className="space-y-2">
+                            <Label htmlFor="ap-per-turn" className="text-slate-300">Action Points Per Turn</Label>
+                            <Input 
+                                id="ap-per-turn"
+                                type="number" 
+                                value={warSettings.action_points_per_turn || 1} 
+                                onChange={e => handleChange('action_points_per_turn', e.target.value)} 
+                                className="bg-slate-700 border-slate-600 text-white"
+                            />
+                            <p className="text-xs text-slate-400">AP gained by all nations each turn.</p>
+                        </div>
+                        <div className="space-y-2">
+                            <Label htmlFor="max-ap" className="text-slate-300">Max AP (During War)</Label>
+                            <Input 
+                                id="max-ap"
+                                type="number" 
+                                value={warSettings.max_action_points_during_war || 3} 
+                                onChange={e => handleChange('max_action_points_during_war', e.target.value)} 
+                                className="bg-slate-700 border-slate-600 text-white"
+                            />
+                            <p className="text-xs text-slate-400">Caps AP for warring nations to ensure fairness.</p>
+                        </div>
+                        <div className="space-y-2">
+                            <Label htmlFor="starting-ap" className="text-slate-300">Starting AP on Declaration</Label>
+                            <Input 
+                                id="starting-ap"
+                                type="number" 
+                                value={warSettings.war_declaration_action_points || 3} 
+                                onChange={e => handleChange('war_declaration_action_points', e.target.value)} 
+                                className="bg-slate-700 border-slate-600 text-white"
+                            />
+                            <p className="text-xs text-slate-400">AP granted to the attacker immediately.</p>
+                        </div>
+                    </div>
+                </div>
+
+                <div className="flex justify-end">
+                    <Button onClick={handleSave} disabled={isSaving} className="bg-blue-600 hover:bg-blue-700">
+                        {isSaving ? 'Saving...' : 'Save War Settings'}
+                    </Button>
+                </div>
             </CardContent>
         </Card>
     );
@@ -770,6 +763,13 @@ function WarfareMechanicsConfig() {
         }));
     };
 
+    const handleAPChange = (field, value) => {
+        setWarSettings(prev => ({
+            ...prev,
+            [field]: parseFloat(value) || 0
+        }));
+    };
+
     if (isLoading) {
         return <p className="text-slate-400">Loading warfare mechanics...</p>;
     }
@@ -792,6 +792,48 @@ function WarfareMechanicsConfig() {
                     </div>
                 )}
                 
+                <div className="p-4 bg-slate-700/50 rounded-lg">
+                    <h3 className="text-lg font-medium text-white mb-4">Action Point Mechanics</h3>
+                    <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+                        <div className="space-y-2">
+                            <Label htmlFor="action-points-per-turn" className="text-slate-300">Action Points Gained Per Turn</Label>
+                            <Input
+                                id="action-points-per-turn"
+                                type="number"
+                                value={warSettings.action_points_per_turn || ''}
+                                onChange={e => handleAPChange('action_points_per_turn', e.target.value)}
+                                className="bg-slate-600 border-slate-500 text-white"
+                                placeholder="e.g., 1"
+                            />
+                            <p className="text-xs text-slate-400">How many action points a nation gains each turn.</p>
+                        </div>
+                        <div className="space-y-2">
+                            <Label htmlFor="max-action-points-during-war" className="text-slate-300">Max Action Points During War</Label>
+                            <Input
+                                id="max-action-points-during-war"
+                                type="number"
+                                value={warSettings.max_action_points_during_war || ''}
+                                onChange={e => handleAPChange('max_action_points_during_war', e.target.value)}
+                                className="bg-slate-600 border-slate-500 text-white"
+                                placeholder="e.g., 3"
+                            />
+                            <p className="text-xs text-slate-400">Maximum accumulated points during a war to prevent offline abuse.</p>
+                        </div>
+                        <div className="space-y-2">
+                            <Label htmlFor="war-declaration-action-points" className="text-slate-300">Starting AP on War Declaration</Label>
+                            <Input
+                                id="war-declaration-action-points"
+                                type="number"
+                                value={warSettings.war_declaration_action_points || ''}
+                                onChange={e => handleAPChange('war_declaration_action_points', e.target.value)}
+                                className="bg-slate-600 border-slate-500 text-white"
+                                placeholder="e.g., 3"
+                            />
+                            <p className="text-xs text-slate-400">Action points granted to the attacker immediately upon declaring war.</p>
+                        </div>
+                    </div>
+                </div>
+
                 <div className="space-y-8">
                     {attackTypes.map(type => (
                         <div key={type} className="p-4 bg-slate-700/50 rounded-lg">
@@ -1003,6 +1045,9 @@ function EconomicConfig() {
     const [cityImprovementCosts, setCityImprovementCosts] = useState({});
     const [cityImprovementEffects, setCityImprovementEffects] = useState({});
     const [resourceProductionRates, setResourceProductionRates] = useState({});
+    const [sellPercentage, setSellPercentage] = useState(75);
+    const [landSellPercentage, setLandSellPercentage] = useState(50);
+    const [infrastructureSellPercentage, setInfrastructureSellPercentage] = useState(50);
     const [isLoading, setIsLoading] = useState(true);
     const [isSaving, setIsSaving] = useState(false);
     const [feedback, setFeedback] = useState(null);
@@ -1035,6 +1080,9 @@ function EconomicConfig() {
                 setCityImprovementCosts(gameConfig.city_improvement_costs || {});
                 setCityImprovementEffects(gameConfig.city_improvement_effects || {});
                 setResourceProductionRates(gameConfig.resource_production_rates || {});
+                setSellPercentage(gameConfig.improvement_sell_percentage || 75);
+                setLandSellPercentage(gameConfig.land_sell_percentage || 50);
+                setInfrastructureSellPercentage(gameConfig.infrastructure_sell_percentage || 50);
             }
         } catch (error) {
             setFeedback({ type: 'error', message: 'Failed to load economic config.' });
@@ -1050,7 +1098,10 @@ function EconomicConfig() {
                 ...(config || {}),
                 city_improvement_costs: cityImprovementCosts,
                 city_improvement_effects: cityImprovementEffects,
-                resource_production_rates: resourceProductionRates
+                resource_production_rates: resourceProductionRates,
+                improvement_sell_percentage: sellPercentage,
+                land_sell_percentage: landSellPercentage,
+                infrastructure_sell_percentage: infrastructureSellPercentage
             };
 
             if (config?.id) {
@@ -1119,6 +1170,54 @@ function EconomicConfig() {
                         {feedback.message}
                     </div>
                 )}
+                
+                <div className="p-4 bg-slate-700/50 rounded-lg">
+                    <h3 className="text-lg font-medium text-white mb-4">Global Economic Settings</h3>
+                    <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                        <div className="space-y-2">
+                            <Label htmlFor="sell-percentage" className="text-slate-300">Building Sell Refund (%)</Label>
+                            <Input
+                                id="sell-percentage"
+                                type="number"
+                                value={sellPercentage}
+                                onChange={(e) => setSellPercentage(Number(e.target.value))}
+                                className="bg-slate-700 border-slate-600 text-white"
+                                placeholder="e.g., 75"
+                                min="0"
+                                max="100"
+                            />
+                            <p className="text-xs text-slate-400">Percentage of cost refunded when selling buildings.</p>
+                        </div>
+                        <div className="space-y-2">
+                            <Label htmlFor="land-sell-percentage" className="text-slate-300">Land Sell Refund (%)</Label>
+                            <Input
+                                id="land-sell-percentage"
+                                type="number"
+                                value={landSellPercentage}
+                                onChange={(e) => setLandSellPercentage(Number(e.target.value))}
+                                className="bg-slate-700 border-slate-600 text-white"
+                                placeholder="e.g., 50"
+                                min="0"
+                                max="100"
+                            />
+                            <p className="text-xs text-slate-400">Percentage of cost refunded when selling land.</p>
+                        </div>
+                        <div className="space-y-2">
+                            <Label htmlFor="infrastructure-sell-percentage" className="text-slate-300">Infrastructure Sell Refund (%)</Label>
+                            <Input
+                                id="infrastructure-sell-percentage"
+                                type="number"
+                                value={infrastructureSellPercentage}
+                                onChange={(e) => setInfrastructureSellPercentage(Number(e.target.value))}
+                                className="bg-slate-700 border-slate-600 text-white"
+                                placeholder="e.g., 50"
+                                min="0"
+                                max="100"
+                            />
+                            <p className="text-xs text-slate-400">Percentage of cost refunded when selling infrastructure.</p>
+                        </div>
+                    </div>
+                </div>
 
                 <Tabs defaultValue="costs" className="w-full">
                     <TabsList className="grid w-full grid-cols-3 bg-slate-700">
@@ -1492,7 +1591,6 @@ function MarketplaceManagement() {
             <CardContent className="space-y-6">
                 {feedback && (
                     <div className={`p-3 rounded-lg flex items-center gap-2 text-sm ${feedback.type === 'success' ? 'bg-green-500/20 text-green-400' : 'bg-red-500/20 text-red-400'}`}>
-                        {feedback.type === 'success' ? <CheckCircle className="w-4 h-4" /> : <AlertTriangle className="w-4 h-4" />}
                         {feedback.message}
                     </div>
                 )}
@@ -1657,9 +1755,6 @@ function UserManagement() {
                                 )}
                             </div>
                             <div className="flex items-center gap-2">
-                                <Badge className={user.role === 'admin' ? 'bg-amber-500/20 text-amber-400' : 'bg-slate-500/20 text-slate-400'}>
-                                    {user.role || 'user'}
-                                </Badge>
                                 <Select 
                                     value={user.role || 'user'} 
                                     onValueChange={(newRole) => handleRoleChange(user.id, newRole)}
@@ -1672,7 +1767,7 @@ function UserManagement() {
                                         <SelectItem value="user">User</SelectItem>
                                         <SelectItem value="admin">Admin</SelectItem>
                                     </SelectContent>
-                                ></Select>
+                                </Select>
                             </div>
                         </div>
                     ))}
@@ -2034,8 +2129,7 @@ function AllianceManagement() {
                             <div className="border-t border-slate-600 pt-4">
                                 <h4 className="font-bold text-white mb-3">Alliance Resource Stockpile</h4>
                                 <div className="grid grid-cols-3 gap-4">
-                                    {/* Fix: Access properties directly if 'resources' itself is the properties object */}
-                                    {Object.keys(Alliance.schema().properties.resources).map(resKey => (
+                                    {Object.keys(Alliance.schema().properties.resources.properties).map(resKey => (
                                         <div key={resKey} className="space-y-1">
                                             <Label className="capitalize text-slate-300 text-sm">{resKey}</Label>
                                             <Input 

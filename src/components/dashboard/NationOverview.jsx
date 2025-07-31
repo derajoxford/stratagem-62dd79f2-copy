@@ -1,7 +1,7 @@
 import React from "react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
-import { TrendingUp, MapPin, Calendar } from "lucide-react";
+import { TrendingUp, MapPin, Calendar, DollarSign, Coins } from "lucide-react";
 import { format } from "date-fns";
 
 export default function NationOverview({ nation }) {
@@ -16,6 +16,20 @@ export default function NationOverview({ nation }) {
         </CardTitle>
       </CardHeader>
       <CardContent className="space-y-6">
+        {/* Treasury Display - Prominently Featured */}
+        <div className="bg-gradient-to-r from-amber-500/10 to-yellow-500/10 p-4 rounded-lg border border-amber-500/20">
+          <div className="flex items-center gap-3 mb-2">
+            <DollarSign className="w-6 h-6 text-amber-400" />
+            <span className="text-amber-400 font-medium">National Treasury</span>
+          </div>
+          <div className="text-3xl font-bold text-white">
+            ${nation.treasury.toLocaleString()}
+          </div>
+          <div className="text-sm text-slate-400 mt-1">
+            Available funds for development and military
+          </div>
+        </div>
+
         <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
           <div className="space-y-4">
             <div>
@@ -58,6 +72,10 @@ export default function NationOverview({ nation }) {
                 <div className="flex justify-between">
                   <span className="text-slate-400">Economic Power</span>
                   <span className="text-green-400">{Math.floor(nation.treasury / 100000)}</span>
+                </div>
+                <div className="flex justify-between">
+                  <span className="text-slate-400">Action Points</span>
+                  <span className="text-blue-400">{nation.action_points || 0}</span>
                 </div>
               </div>
             </div>

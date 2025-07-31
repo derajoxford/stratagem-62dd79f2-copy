@@ -1,6 +1,7 @@
-
 import React, { useState, useEffect } from "react";
-import { Nation, City, User } from "@/api/entities";
+import { Nation } from "@/api/entities";
+import { City } from "@/api/entities";
+import { User } from "@/api/entities";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -11,20 +12,17 @@ import {
   MapPin,
   TrendingUp,
   Factory,
-  Smile
+  Smile,
+  Loader2
 } from "lucide-react";
 import { Link } from "react-router-dom";
 import { createPageUrl } from "@/utils";
-
-import CityCard from "../components/cities/CityCard";
-import CreateCityModal from "../components/cities/CreateCityModal";
-import CityTemplates from "../components/cities/CityTemplates";
 
 export default function CitiesPage() {
   const [nation, setNation] = useState(null);
   const [cities, setCities] = useState([]);
   const [isLoading, setIsLoading] = useState(true);
-  const [showCreateModal, setShowCreateModal] = useState(false);
+  const [error, setError] = useState(null);
 
   useEffect(() => {
     loadCitiesData();
@@ -33,7 +31,7 @@ export default function CitiesPage() {
   const loadCitiesData = async () => {
     try {
       const user = await User.me();
-      const nations = await Nation.filter({ created_by: user.email });
+      const nations = await Nation.filter({ created_by: user.email, active: true });
       
       if (nations.length > 0) {
         const userNation = nations[0];
@@ -44,28 +42,28 @@ export default function CitiesPage() {
       }
     } catch (error) {
       console.error("Error loading cities data:", error);
+      setError(error.message);
     }
     setIsLoading(false);
   };
 
-  const handleCityCreated = () => {
-    setShowCreateModal(false);
-    loadCitiesData();
-  };
-
   if (isLoading) {
     return (
-      <div className="p-8">
-        <div className="max-w-7xl mx-auto">
-          <div className="animate-pulse space-y-6">
-            <div className="h-8 bg-slate-700 rounded w-64"></div>
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-              {Array(3).fill(0).map((_, i) => (
-                <div key={i} className="h-64 bg-slate-700 rounded"></div>
-              ))}
-            </div>
-          </div>
-        </div>
+      <div className="p-8 text-center">
+        <Loader2 className="h-8 w-8 animate-spin text-amber-400 mx-auto mb-4" />
+        <p className="text-white">Loading cities...</p>
+      </div>
+    );
+  }
+
+  if (error) {
+    return (
+      <div className="p-8 text-center">
+        <h1 className="text-2xl font-bold text-red-400 mb-4">Error Loading Cities</h1>
+        <p className="text-slate-400 mb-4">{error}</p>
+        <Button onClick={loadCitiesData} variant="outline">
+          Try Again
+        </Button>
       </div>
     );
   }
@@ -77,14 +75,13 @@ export default function CitiesPage() {
           <Building2 className="w-16 h-16 text-amber-400 mx-auto mb-4" />
           <h1 className="text-3xl font-bold text-white mb-4">No Nation Found</h1>
           <p className="text-slate-400">Please create a nation first to manage cities.</p>
+          <Link to={createPageUrl("Dashboard")}>
+            <Button className="mt-4 bg-amber-600 hover:bg-amber-700">Go to Dashboard</Button>
+          </Link>
         </div>
       </div>
     );
   }
-
-  const totalPopulation = cities.reduce((sum, city) => sum + (city.population || 0), 0);
-  const avgHappiness = cities.length > 0 ? cities.reduce((sum, city) => sum + (city.happiness || 0), 0) / cities.length : 0;
-  const totalIncome = cities.reduce((sum, city) => sum + (city.income_per_turn || 0), 0);
 
   return (
     <div className="p-6 md:p-8">
@@ -102,124 +99,70 @@ export default function CitiesPage() {
             <Badge className="bg-blue-500/20 text-blue-400 border-blue-500/30">
               {cities.length} Cities
             </Badge>
-            <Button 
-              onClick={() => setShowCreateModal(true)}
-              className="bg-amber-600 hover:bg-amber-700"
-            >
-              <Plus className="w-4 h-4 mr-2" />
-              Found New City
-            </Button>
           </div>
         </div>
 
-        {/* Overview Stats */}
-        <div className="grid grid-cols-1 md:grid-cols-4 gap-6 mb-8">
+        {cities.length === 0 ? (
           <Card className="bg-slate-800/80 border-slate-700 backdrop-blur-sm">
-            <CardHeader className="pb-3">
-              <div className="flex items-center justify-between">
-                <CardTitle className="text-slate-300 text-sm font-medium">Total Population</CardTitle>
-                <Users className="w-5 h-5 text-blue-400" />
-              </div>
-            </CardHeader>
-            <CardContent>
-              <div className="text-2xl font-bold text-white">
-                {totalPopulation.toLocaleString()}
-              </div>
+            <CardContent className="py-12 text-center">
+              <Building2 className="w-16 h-16 text-slate-400 mx-auto mb-4" />
+              <h3 className="text-xl font-bold text-white mb-2">No Cities Yet</h3>
+              <p className="text-slate-400 mb-6">
+                Your nation doesn't have any cities yet. Cities are created automatically when you buy them from the Dashboard.
+              </p>
+              <Link to={createPageUrl("Dashboard")}>
+                <Button className="bg-amber-600 hover:bg-amber-700">
+                  <Plus className="w-4 h-4 mr-2" />
+                  Go to Dashboard
+                </Button>
+              </Link>
             </CardContent>
           </Card>
-
-          <Card className="bg-slate-800/80 border-slate-700 backdrop-blur-sm">
-            <CardHeader className="pb-3">
-              <div className="flex items-center justify-between">
-                <CardTitle className="text-slate-300 text-sm font-medium">Average Happiness</CardTitle>
-                <Smile className="w-5 h-5 text-green-400" />
-              </div>
-            </CardHeader>
-            <CardContent>
-              <div className="text-2xl font-bold text-white">
-                {avgHappiness.toFixed(1)}%
-              </div>
-            </CardContent>
-          </Card>
-
-          <Card className="bg-slate-800/80 border-slate-700 backdrop-blur-sm">
-            <CardHeader className="pb-3">
-              <div className="flex items-center justify-between">
-                <CardTitle className="text-slate-300 text-sm font-medium">City Income</CardTitle>
-                <TrendingUp className="w-5 h-5 text-amber-400" />
-              </div>
-            </CardHeader>
-            <CardContent>
-              <div className="text-2xl font-bold text-white">
-                ${totalIncome.toLocaleString()}/turn
-              </div>
-            </CardContent>
-          </Card>
-
-          <Card className="bg-slate-800/80 border-slate-700 backdrop-blur-sm">
-            <CardHeader className="pb-3">
-              <div className="flex items-center justify-between">
-                <CardTitle className="text-slate-300 text-sm font-medium">Development</CardTitle>
-                <Factory className="w-5 h-5 text-purple-400" />
-              </div>
-            </CardHeader>
-            <CardContent>
-              <div className="text-2xl font-bold text-white">
-                {cities.filter(city => city.specialization !== 'none').length}/{cities.length}
-              </div>
-              <div className="text-xs text-slate-400 mt-1">Specialized</div>
-            </CardContent>
-          </Card>
-        </div>
-
-        {/* City Templates Section */}
-        {cities.length > 1 && (
-          <div className="mb-8">
-            <CityTemplates 
-              cities={cities}
-              nation={nation}
-              onUpdate={loadCitiesData}
-            />
-          </div>
-        )}
-
-        {/* Cities Grid */}
-        {cities.length > 0 ? (
+        ) : (
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
             {cities.map((city) => (
-              <CityCard 
-                key={city.id} 
-                city={city} 
-                nation={nation}
-                onUpdate={loadCitiesData}
-              />
+              <a key={city.id} href={`${createPageUrl("CityDetails")}?id=${city.id}`}>
+                <Card className="bg-slate-800/80 border-slate-700 backdrop-blur-sm hover:border-amber-500/50 transition-colors duration-300 h-full">
+                  <CardHeader>
+                    <div className="flex justify-between items-start">
+                      <CardTitle className="text-white text-xl">{city.name}</CardTitle>
+                      <Badge className="bg-purple-500/20 text-purple-400 border-purple-500/30">
+                        <MapPin className="w-3 h-3 mr-1" />
+                        {city.land_area || 0} Acres
+                      </Badge>
+                    </div>
+                  </CardHeader>
+                  <CardContent className="space-y-3">
+                    <div className="flex items-center justify-between text-sm">
+                      <div className="flex items-center gap-2 text-slate-400">
+                        <Users className="w-4 h-4" />
+                        <span>Population</span>
+                      </div>
+                      <span className="text-white font-medium">{(city.population || 0).toLocaleString()}</span>
+                    </div>
+                    <div className="flex items-center justify-between text-sm">
+                      <div className="flex items-center gap-2 text-slate-400">
+                        <TrendingUp className="w-4 h-4" />
+                        <span>Income</span>
+                      </div>
+                      <span className="text-green-400 font-medium">${(city.income_per_turn || 0).toLocaleString()}/turn</span>
+                    </div>
+                    <div className="flex items-center justify-between text-sm">
+                      <div className="flex items-center gap-2 text-slate-400">
+                        <Smile className="w-4 h-4" />
+                        <span>Happiness</span>
+                      </div>
+                      <span className="text-white font-medium">{city.happiness || 0}%</span>
+                    </div>
+                    <div className="text-xs text-slate-500 pt-3 mt-3 border-t border-slate-700">
+                      Click to manage city
+                    </div>
+                  </CardContent>
+                </Card>
+              </a>
             ))}
           </div>
-        ) : (
-          <Card className="bg-slate-800/80 border-slate-700 backdrop-blur-sm">
-            <CardContent className="text-center py-12">
-              <MapPin className="w-16 h-16 text-slate-500 mx-auto mb-4" />
-              <h3 className="text-xl font-semibold text-white mb-2">No Cities Founded</h3>
-              <p className="text-slate-400 mb-6">
-                Start building your empire by founding your first city.
-              </p>
-              <Button 
-                onClick={() => setShowCreateModal(true)}
-                className="bg-amber-600 hover:bg-amber-700"
-              >
-                <Plus className="w-4 h-4 mr-2" />
-                Found Your First City
-              </Button>
-            </CardContent>
-          </Card>
         )}
-
-        <CreateCityModal 
-          open={showCreateModal}
-          onOpenChange={setShowCreateModal}
-          nation={nation}
-          onCityCreated={handleCityCreated}
-        />
       </div>
     </div>
   );

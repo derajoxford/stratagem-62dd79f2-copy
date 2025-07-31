@@ -1,3 +1,4 @@
+
 import React, { useState } from "react";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
@@ -14,6 +15,7 @@ export default function DeclareWarModal({ isOpen, onClose, myNation, targetNatio
 
     const warCost = gameConfig?.war_settings?.war_declaration_cost || 1000000;
     const initialResistance = gameConfig?.war_settings?.initial_resistance || 25;
+    const startingActionPoints = gameConfig?.war_settings?.war_declaration_action_points || 3;
     const canAfford = myNation.treasury >= warCost;
 
     const handleDeclareWar = async () => {
@@ -50,9 +52,10 @@ export default function DeclareWarModal({ isOpen, onClose, myNation, targetNatio
                 }]
             });
 
-            // Deduct war cost from attacker
+            // Deduct war cost from attacker and grant starting action points
             await Nation.update(myNation.id, {
-                treasury: myNation.treasury - warCost
+                treasury: myNation.treasury - warCost,
+                action_points: myNation.action_points + startingActionPoints // Assuming existing action_points should be preserved and new ones added
             });
 
             onUpdate();
@@ -162,6 +165,10 @@ export default function DeclareWarModal({ isOpen, onClose, myNation, targetNatio
                             <div>
                                 <span className="text-slate-400">Action Points/Turn:</span>
                                 <span className="text-white ml-2">{gameConfig?.war_settings?.action_points_per_turn || 1}</span>
+                            </div>
+                            <div>
+                                <span className="text-slate-400">Starting Action Points (Upon Declaration):</span>
+                                <span className="text-white ml-2">{startingActionPoints} points</span>
                             </div>
                         </div>
                     </div>

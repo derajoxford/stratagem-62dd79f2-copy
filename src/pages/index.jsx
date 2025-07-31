@@ -12,13 +12,13 @@ import WarRoom from "./WarRoom";
 
 import Admin from "./Admin";
 
-import Cities from "./Cities";
-
-import CityDetails from "./CityDetails";
-
 import Marketplace from "./Marketplace";
 
 import WorldNations from "./WorldNations";
+
+import Cities from "./Cities";
+
+import CityDetails from "./CityDetails";
 
 import { BrowserRouter as Router, Route, Routes, useLocation } from 'react-router-dom';
 
@@ -36,13 +36,13 @@ const PAGES = {
     
     Admin: Admin,
     
-    Cities: Cities,
-    
-    CityDetails: CityDetails,
-    
     Marketplace: Marketplace,
     
     WorldNations: WorldNations,
+    
+    Cities: Cities,
+    
+    CityDetails: CityDetails,
     
 }
 
@@ -83,13 +83,13 @@ function PagesContent() {
                 
                 <Route path="/Admin" element={<Admin />} />
                 
-                <Route path="/Cities" element={<Cities />} />
-                
-                <Route path="/CityDetails" element={<CityDetails />} />
-                
                 <Route path="/Marketplace" element={<Marketplace />} />
                 
                 <Route path="/WorldNations" element={<WorldNations />} />
+                
+                <Route path="/Cities" element={<Cities />} />
+                
+                <Route path="/CityDetails" element={<CityDetails />} />
                 
             </Routes>
         </Layout>
