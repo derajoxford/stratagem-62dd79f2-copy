@@ -1,4 +1,5 @@
 
+
 import React, { useState, useEffect } from "react";
 import { Link, useLocation } from "react-router-dom";
 import { createPageUrl } from "@/utils";
@@ -13,7 +14,9 @@ import {
   Command,
   TrendingUp,
   Building2,
-  Store
+  Store,
+  Handshake, // Added Handshake icon
+  Network // Added Network icon for Diplomatic Web
 } from "lucide-react";
 import {
   Sidebar,
@@ -67,6 +70,18 @@ const navigationItems = [
     url: createPageUrl("Diplomacy"),
     icon: Users,
     description: "Alliances & relations"
+  },
+  {
+    title: "Alliance Transfers",
+    url: createPageUrl("AllianceTransfers"),
+    icon: Handshake,
+    description: "Inter-alliance banking"
+  },
+  {
+    title: "Diplomatic Web",
+    url: createPageUrl("DiplomaticWeb"),
+    icon: Network,
+    description: "Treaty visualization"
   },
   {
     title: "World Nations",
@@ -282,3 +297,4 @@ export default function Layout({ children, currentPageName }) {
     </SidebarProvider>
   );
 }
+

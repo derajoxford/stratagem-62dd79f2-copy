@@ -1,87 +1,87 @@
-import React from "react";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Badge } from "@/components/ui/badge";
-import { TrendingUp, MapPin, Calendar, DollarSign, Coins } from "lucide-react";
-import { format } from "date-fns";
 
-export default function NationOverview({ nation }) {
-  const populationDensity = nation.population / nation.territory;
+import React from 'react';
+import { Card, CardContent, CardDescription, CardHeader, CardTitle, CardFooter } from "@/components/ui/card";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Users, Building, Banknote, Map, Shield, Globe, Trash2, Loader2, ShieldBan } from "lucide-react";
+
+export default function NationOverview({ nation, onDeleteNation, isDeleting }) {
+  if (!nation) return null;
 
   return (
     <Card className="bg-slate-800/80 border-slate-700 backdrop-blur-sm">
       <CardHeader>
-        <CardTitle className="text-white flex items-center gap-2">
-          <TrendingUp className="w-5 h-5 text-amber-400" />
-          Nation Statistics
-        </CardTitle>
-      </CardHeader>
-      <CardContent className="space-y-6">
-        {/* Treasury Display - Prominently Featured */}
-        <div className="bg-gradient-to-r from-amber-500/10 to-yellow-500/10 p-4 rounded-lg border border-amber-500/20">
-          <div className="flex items-center gap-3 mb-2">
-            <DollarSign className="w-6 h-6 text-amber-400" />
-            <span className="text-amber-400 font-medium">National Treasury</span>
+        <div className="flex justify-between items-start">
+          <div className="flex items-center gap-4">
+             <CardTitle className="text-amber-400 text-2xl">{nation.name}</CardTitle>
+             {nation.is_blockaded && (
+                <Badge variant="destructive" className="bg-red-900/80 border-red-500/50 text-red-300 animate-pulse">
+                    <ShieldBan className="w-4 h-4 mr-2" />
+                    Blockaded
+                </Badge>
+             )}
           </div>
-          <div className="text-3xl font-bold text-white">
-            ${nation.treasury.toLocaleString()}
-          </div>
-          <div className="text-sm text-slate-400 mt-1">
-            Available funds for development and military
-          </div>
+          <Badge variant="secondary" className="bg-purple-500/20 text-purple-400 border-purple-500/30">
+            <Globe className="w-3 h-3 mr-1.5" />
+            {nation.government_type}
+          </Badge>
         </div>
-
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-          <div className="space-y-4">
+        <CardDescription className="text-slate-400 pt-2">Led by {nation.leader_name}</CardDescription>
+      </CardHeader>
+      <CardContent>
+        <div className="grid grid-cols-2 md:grid-cols-3 gap-6 text-slate-300">
+          <div className="flex items-center gap-3">
+            <Users className="w-6 h-6 text-blue-400" />
             <div>
-              <div className="flex justify-between items-center mb-2">
-                <span className="text-slate-400 text-sm">Cities Developed</span>
-                <span className="text-amber-400 text-sm font-medium">{nation.cities} Cities</span>
-              </div>
-            </div>
-            
-            <div className="flex items-center gap-4 text-sm">
-              <div className="flex items-center gap-1">
-                <MapPin className="w-4 h-4 text-slate-500" />
-                <span className="text-slate-400">Density:</span>
-                <span className="text-white font-medium">{populationDensity.toFixed(0)}/km²</span>
-              </div>
-            </div>
-
-            <div className="flex items-center gap-1 text-sm">
-              <Calendar className="w-4 h-4 text-slate-500" />
-              <span className="text-slate-400">Established:</span>
-              <span className="text-white font-medium">
-                {format(new Date(nation.created_date), "MMM dd, yyyy")}
-              </span>
+              <p className="text-sm text-slate-400">Population</p>
+              <p className="text-lg font-bold">{nation.population?.toLocaleString()}</p>
             </div>
           </div>
-
-          <div className="space-y-3">
-            <h4 className="text-slate-300 font-medium">Government</h4>
-            <Badge className="bg-purple-500/20 text-purple-400 border-purple-500/30">
-              {nation.government_type.charAt(0).toUpperCase() + nation.government_type.slice(1)}
-            </Badge>
-            
-            <div className="mt-4">
-              <h4 className="text-slate-300 font-medium mb-2">National Metrics</h4>
-              <div className="space-y-2 text-sm">
-                <div className="flex justify-between">
-                  <span className="text-slate-400">Military Strength</span>
-                  <span className="text-white">{nation.military_strength || 0}</span>
-                </div>
-                <div className="flex justify-between">
-                  <span className="text-slate-400">Economic Power</span>
-                  <span className="text-green-400">{Math.floor(nation.treasury / 100000)}</span>
-                </div>
-                <div className="flex justify-between">
-                  <span className="text-slate-400">Action Points</span>
-                  <span className="text-blue-400">{nation.action_points || 0}</span>
-                </div>
-              </div>
+          <div className="flex items-center gap-3">
+            <Building className="w-6 h-6 text-indigo-400" />
+            <div>
+              <p className="text-sm text-slate-400">Cities</p>
+              <p className="text-lg font-bold">{nation.cities?.toLocaleString()}</p>
+            </div>
+          </div>
+          <div className="flex items-center gap-3">
+            <Banknote className="w-6 h-6 text-green-400" />
+            <div>
+              <p className="text-sm text-slate-400">Treasury</p>
+              <p className="text-lg font-bold">${nation.treasury?.toLocaleString()}</p>
+            </div>
+          </div>
+          <div className="flex items-center gap-3">
+            <Map className="w-6 h-6 text-orange-400" />
+            <div>
+              <p className="text-sm text-slate-400">Territory</p>
+              <p className="text-lg font-bold">{nation.territory?.toLocaleString()} acres</p>
+            </div>
+          </div>
+          <div className="flex items-center gap-3">
+            <Shield className="w-6 h-6 text-red-400" />
+            <div>
+              <p className="text-sm text-slate-400">Military Strength</p>
+              <p className="text-lg font-bold">{nation.military_strength?.toLocaleString()}</p>
             </div>
           </div>
         </div>
       </CardContent>
+      <CardFooter className="bg-slate-800/50 px-6 py-4 rounded-b-lg flex justify-end">
+        <Button
+            onClick={onDeleteNation}
+            disabled={isDeleting}
+            variant="destructive"
+            className="bg-red-800/80 hover:bg-red-700/90 text-red-200 border border-red-600/50"
+        >
+            {isDeleting ? (
+                <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+            ) : (
+                <Trash2 className="mr-2 h-4 w-4" />
+            )}
+            Reset My Nation
+        </Button>
+      </CardFooter>
     </Card>
   );
 }

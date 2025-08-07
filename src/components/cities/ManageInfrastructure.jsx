@@ -14,6 +14,23 @@ export default function ManageInfrastructure({ city, nation, gameConfig, onUpdat
   const [sellPoints, setSellPoints] = useState(50);
   const [isProcessing, setIsProcessing] = useState(false);
 
+  // Guard against rendering with incomplete data
+  if (!nation || !city || !gameConfig) {
+    return (
+      <Card className="bg-slate-800/80 border-slate-700 backdrop-blur-sm">
+        <CardHeader>
+          <CardTitle className="text-white flex items-center gap-2">
+            <Building2 className="w-5 h-5 text-amber-400" />
+            Manage Infrastructure
+          </CardTitle>
+        </CardHeader>
+        <CardContent className="h-24 flex items-center justify-center">
+          <Loader2 className="w-6 h-6 animate-spin text-slate-400" />
+        </CardContent>
+      </Card>
+    );
+  }
+
   const calculateInfrastructureCost = (points) => {
     if (!gameConfig) return points * 1000;
     const baseCost = gameConfig.infrastructure_cost_per_point || 1000;

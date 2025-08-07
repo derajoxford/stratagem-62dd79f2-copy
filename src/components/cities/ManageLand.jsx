@@ -14,6 +14,23 @@ export default function ManageLand({ city, nation, gameConfig, onUpdate }) {
   const [sellAcres, setSellAcres] = useState(50);
   const [isProcessing, setIsProcessing] = useState(false);
 
+  // Guard against rendering with incomplete data
+  if (!nation || !city || !gameConfig) {
+    return (
+      <Card className="bg-slate-800/80 border-slate-700 backdrop-blur-sm">
+        <CardHeader>
+          <CardTitle className="text-white flex items-center gap-2">
+            <MapPin className="w-5 h-5 text-green-400" />
+            Manage Territory
+          </CardTitle>
+        </CardHeader>
+        <CardContent className="h-24 flex items-center justify-center">
+          <Loader2 className="w-6 h-6 animate-spin text-slate-400" />
+        </CardContent>
+      </Card>
+    );
+  }
+
   const calculateLandCost = (acres) => {
     const baseCostPerAcre = 1000;
     const currentLand = city.land_area || 0;

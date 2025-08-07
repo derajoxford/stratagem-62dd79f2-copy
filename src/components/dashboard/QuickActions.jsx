@@ -1,5 +1,5 @@
 
-import React, { useState, useEffect } from "react";
+import React from "react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -13,24 +13,9 @@ import {
 } from "lucide-react";
 import { Link } from "react-router-dom";
 import { createPageUrl } from "@/utils";
-import { Nation, City, GameConfig } from "@/api/entities"; // Added GameConfig
+import { Nation, City } from "@/api/entities"; // Removed GameConfig import
 
-export default function QuickActions({ nation, onUpdate }) {
-  const [gameConfig, setGameConfig] = useState(null);
-  
-  useEffect(() => {
-    loadGameConfig();
-  }, []);
-
-  const loadGameConfig = async () => {
-    try {
-      const configData = await GameConfig.list();
-      setGameConfig(configData[0] || null); // Assuming GameConfig.list() returns an array and we need the first item
-    } catch (error) {
-      console.error("Error loading game config:", error);
-    }
-  };
-
+export default function QuickActions({ nation, onUpdate, gameConfig }) { // Add gameConfig to props
   const calculateCityCost = (currentCities) => {
     if (gameConfig) {
       const baseCost = gameConfig.city_creation_base_cost || 500000;

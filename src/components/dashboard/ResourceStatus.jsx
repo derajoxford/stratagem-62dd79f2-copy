@@ -1,48 +1,50 @@
 import React from "react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Progress } from "@/components/ui/progress";
-import { 
-  Fuel, 
-  Gem, 
-  Zap, 
-  Mountain,
-  Wheat,
+import { Badge } from "@/components/ui/badge";
+import {
+  Droplets,
+  Zap,
+  Gem,
   Coins,
-  Pickaxe,
-  Drill,
-  Trees,
-  Hammer,
-  Layers
+  Package,
+  Wrench,
+  Wheat,
+  TreePine,
+  Shell
 } from "lucide-react";
 
 const resourceIcons = {
-  oil: Fuel,
-  iron: Mountain,
-  steel: Hammer,
-  aluminum: Layers,
-  coal: Pickaxe,
+  oil: Droplets,
+  gasoline: Droplets,
+  iron: Zap,
+  steel: Wrench,
+  aluminum: Package,
+  coal: Package,
   uranium: Zap,
   food: Wheat,
   gold: Coins,
-  bauxite: Mountain,
-  copper: Drill,
+  bauxite: Package,
+  copper: Zap,
   diamonds: Gem,
-  wood: Trees
+  wood: TreePine,
+  ammo: Shell
 };
 
 const resourceColors = {
-  oil: "text-amber-500",
+  oil: "text-blue-400",
+  gasoline: "text-yellow-300",
   iron: "text-gray-400",
-  steel: "text-slate-400",
-  aluminum: "text-slate-300",
-  coal: "text-slate-600",
+  steel: "text-slate-300",
+  aluminum: "text-blue-300",
+  coal: "text-gray-600",
   uranium: "text-green-400",
-  food: "text-yellow-400",
-  gold: "text-amber-400",
+  food: "text-amber-400",
+  gold: "text-yellow-400",
   bauxite: "text-orange-400",
-  copper: "text-orange-600",
-  diamonds: "text-cyan-400",
-  wood: "text-lime-500"
+  copper: "text-orange-300",
+  diamonds: "text-purple-400",
+  wood: "text-green-600",
+  ammo: "text-red-400"
 };
 
 export default function ResourceStatus({ resources }) {
@@ -50,52 +52,50 @@ export default function ResourceStatus({ resources }) {
     return (
       <Card className="bg-slate-800/80 border-slate-700 backdrop-blur-sm">
         <CardHeader>
-          <CardTitle className="text-white">Resources</CardTitle>
+          <CardTitle className="text-white flex items-center gap-2">
+            <Package className="w-5 h-5 text-green-400" />
+            Resource Stockpiles
+          </CardTitle>
         </CardHeader>
         <CardContent>
-          <p className="text-slate-400 text-sm">No resources data available</p>
+          <p className="text-slate-400 text-sm">Loading resources...</p>
         </CardContent>
       </Card>
     );
   }
 
-  const resourceTypes = ['oil', 'iron', 'steel', 'aluminum', 'coal', 'uranium', 'food', 'gold', 'bauxite', 'copper', 'diamonds', 'wood'];
+  const resourceKeys = Object.keys(resourceIcons).sort();
 
   return (
     <Card className="bg-slate-800/80 border-slate-700 backdrop-blur-sm">
       <CardHeader>
-        <CardTitle className="text-white">Resource Stockpiles</CardTitle>
+        <CardTitle className="text-white flex items-center gap-2">
+          <Package className="w-5 h-5 text-green-400" />
+          Resource Stockpiles
+        </CardTitle>
       </CardHeader>
-      <CardContent className="space-y-3">
-        {resourceTypes.map((resourceType) => {
-          const Icon = resourceIcons[resourceType];
-          const amount = resources[resourceType] || 0;
-          const production = resources.daily_production?.[resourceType] || 0;
-          const colorClass = resourceColors[resourceType];
-          
-          return (
-            <div key={resourceType} className="space-y-1">
-              <div className="flex items-center justify-between">
+      <CardContent>
+        <div className="grid grid-cols-2 gap-4">
+          {resourceKeys.map(resource => {
+            const Icon = resourceIcons[resource] || Package;
+            const color = resourceColors[resource] || "text-gray-400";
+            const amount = resources[resource] || 0;
+            
+            return (
+              <div key={resource} className="flex items-center justify-between">
                 <div className="flex items-center gap-2">
-                  <Icon className={`w-4 h-4 ${colorClass}`} />
+                  <Icon className={`w-4 h-4 ${color}`} />
                   <span className="text-slate-300 capitalize text-sm">
-                    {resourceType === 'bauxite' ? 'Bauxite' : resourceType}
+                    {resource.replace('_', ' ')}
                   </span>
                 </div>
-                <div className="text-right">
-                  <div className="text-white font-medium text-sm">{amount.toLocaleString()}</div>
-                  {production > 0 && (
-                    <div className="text-green-400 text-xs">+{production}/day</div>
-                  )}
-                </div>
+                <Badge variant="secondary" className="bg-slate-700 text-slate-200">
+                  {amount.toLocaleString()}
+                </Badge>
               </div>
-              <Progress 
-                value={Math.min((amount / 1000) * 100, 100)} 
-                className="h-1 bg-slate-700"
-              />
-            </div>
-          );
-        })}
+            );
+          })}
+        </div>
       </CardContent>
     </Card>
   );

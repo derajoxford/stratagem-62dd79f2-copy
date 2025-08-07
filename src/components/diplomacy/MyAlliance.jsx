@@ -3,86 +3,139 @@ import React, { useState, useEffect } from 'react';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import { 
-  Users, Crown, Shield, DollarSign, Settings, LogOut, UserMinus, Calendar,
-  Banknote, Package, TrendingUp, KeyRound, UserCog, Send, Asterisk,
-  Fuel, Gem, Zap, Mountain, Wheat, Coins, Pickaxe, Drill, Trees, Hammer, Layers
+import {
+  Users, Crown, Shield, DollarSign, Calendar, Building2,
+  Banknote, Package, Send, X, Edit, Trash2, UserX,
+  FileText, MessageSquare, ClipboardEdit, Loader2, Settings, UserPlus
 } from "lucide-react";
 import { format } from "date-fns";
-import { Nation, Alliance, Resource } from "@/api/entities";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Nation, Alliance, Resource, AllianceTransaction } from "@/api/entities";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Slider } from "@/components/ui/slider";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
+import AllianceMerger from "./AllianceMerger";
+import AllianceLogoUpload from "./AllianceLogoUpload";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 
 const resourceTypes = [
-  'oil', 'iron', 'steel', 'aluminum', 'coal', 'uranium', 
-  'food', 'gold', 'bauxite', 'copper', 'diamonds', 'wood'
+  'oil', 'iron', 'steel', 'aluminum', 'coal', 'uranium',
+  'food', 'gold', 'bauxite', 'copper', 'diamonds', 'wood', 'ammo'
 ];
 
 const resourceIcons = {
-  oil: Fuel, iron: Mountain, steel: Hammer, aluminum: Layers, coal: Pickaxe, uranium: Zap,
-  food: Wheat, gold: Coins, bauxite: Mountain, copper: Drill, diamonds: Gem, wood: Trees
+  oil: Package, iron: Package, steel: Package, aluminum: Package, coal: Package, uranium: Package,
+  food: Package, gold: Package, bauxite: Package, copper: Package, diamonds: Package, wood: Package, ammo: Package
 };
 
 function AllianceBank({ alliance, nation, resources, onUpdate }) {
   const [moneyDeposit, setMoneyDeposit] = useState('');
   const [resourceDeposits, setResourceDeposits] = useState({});
-  const [isDepositing, setIsDepositing] = useState(false);
+  const [moneyWithdraw, setMoneyWithdraw] = useState('');
+  const [resourceWithdrawals, setResourceWithdrawals] = useState({});
+  const [isProcessing, setIsProcessing] = useState(false); // Replaces isDepositing, isWithdrawing
+  const [transactions, setTransactions] = useState([]); // Kept for future use, though UI tab removed
+  const [allNations, setAllNations] = useState({}); // Kept for transaction display, if re-enabled
+  const [allGameNations, setAllGameNations] = useState([]); // Kept for transaction display, if re-enabled
 
-  const handleResourceChange = (resource, value) => {
+  // Check permissions based on outline
+  const myRoleKey = alliance?.founder_nation_id === nation?.id
+    ? 'founder'
+    : alliance?.member_roles?.[nation?.id] || 'member';
+  const myPermissions = (myRoleKey && alliance?.custom_roles?.[myRoleKey]?.permissions) || {};
+  const canWithdraw = myPermissions.withdraw_funds || alliance?.founder_nation_id === nation?.id;
+
+  useEffect(() => {
+    // These are loaded for transaction history, even if the tab is not currently visible
+    loadTransactions();
+    loadNations();
+    loadAllGameNations();
+  }, [alliance]);
+
+  const loadTransactions = async () => {
+    if (!alliance) return;
+    try {
+      const txs = await AllianceTransaction.filter({ alliance_id: alliance.id }, '-created_date', 10);
+      setTransactions(txs);
+    } catch (error) {
+      console.error("Error loading transactions:", error);
+    }
+  };
+
+  const loadNations = async () => {
+    try {
+      const nations = await Nation.list();
+      const nationMap = {};
+      nations.forEach(n => { nationMap[n.id] = n; });
+      setAllNations(nationMap);
+    } catch (error) {
+      console.error("Error loading nations:", error);
+    }
+  };
+
+  const loadAllGameNations = async () => {
+    try {
+      const nations = await Nation.list();
+      const activeNations = nations.filter(n => n.active).sort((a, b) => a.name.localeCompare(b.name));
+      setAllGameNations(activeNations);
+    } catch (error) {
+      console.error("Error loading all game nations:", error);
+    }
+  };
+
+  // Renamed from handleResourceDepositChange
+  const handleResourceDeposit = (resource, value) => {
     const amount = parseInt(value) || 0;
-    const maxAmount = resources?.[resource] || 0;
+    const maxAmount = resources?.[resource] || 0; // Use resources prop
     setResourceDeposits(prev => ({
       ...prev,
       [resource]: Math.max(0, Math.min(amount, maxAmount))
     }));
   };
-  
-  const handleDeposit = async (depositAll = false) => {
-    setIsDepositing(true);
 
-    let moneyToDeposit = 0;
+  // Renamed from handleResourceWithdrawChange
+  const handleResourceWithdrawal = (resource, value) => {
+    const amount = parseInt(value) || 0;
+    const maxAmount = alliance.resources?.[resource] || 0;
+    setResourceWithdrawals(prev => ({
+      ...prev,
+      [resource]: Math.max(0, Math.min(amount, maxAmount))
+    }));
+  };
+
+  // Consolidated handleDeposit for money and resources
+  const handleDeposit = async () => {
+    setIsProcessing(true);
+
+    const moneyToDeposit = parseInt(moneyDeposit) || 0;
     const resourceChanges = {};
-    
-    if (depositAll) {
-      moneyToDeposit = nation.treasury;
-      resourceTypes.forEach(res => {
-        const amount = resources?.[res] || 0;
-        if (amount > 0) {
-          resourceChanges[res] = amount;
-        }
-      });
-    } else {
-      moneyToDeposit = parseInt(moneyDeposit) || 0;
-      Object.entries(resourceDeposits).forEach(([res, amount]) => {
-        if (amount > 0) { // Only include resources with positive deposit amounts
-          resourceChanges[res] = amount;
-        }
-      });
-    }
+    Object.entries(resourceDeposits).forEach(([res, amount]) => {
+      if (amount > 0) {
+        resourceChanges[res] = amount;
+      }
+    });
 
     if (moneyToDeposit <= 0 && Object.keys(resourceChanges).length === 0) {
-      setIsDepositing(false);
-      return; // Nothing to deposit
+      setIsProcessing(false);
+      return;
     }
 
-    // Validate funds before proceeding
+    // Validate funds
     if (nation.treasury < moneyToDeposit) {
       console.error("Not enough money to deposit.");
-      setIsDepositing(false);
+      setIsProcessing(false);
       return;
     }
     for (const res in resourceChanges) {
-      if ((resources?.[res] || 0) < resourceChanges[res]) {
+      if ((resources?.[res] || 0) < resourceChanges[res]) { // Use resources prop
         console.error(`Not enough ${res} to deposit.`);
-        setIsDepositing(false);
+        setIsProcessing(false);
         return;
       }
     }
 
     try {
-      const nationResourceUpdate = { ...resources };
+      const nationResourceUpdate = { ...resources }; // Use resources prop
       const allianceResourceUpdate = { ...(alliance.resources || {}) };
 
       for (const res in resourceChanges) {
@@ -91,217 +144,283 @@ function AllianceBank({ alliance, nation, resources, onUpdate }) {
         allianceResourceUpdate[res] = (allianceResourceUpdate[res] || 0) + amount;
       }
 
-      const promises = [
+      // Log transaction
+      await AllianceTransaction.create({
+        alliance_id: alliance.id,
+        transaction_type: 'deposit',
+        initiator_nation_id: nation.id,
+        amount: moneyToDeposit,
+        resources: resourceChanges,
+        description: `Deposited ${moneyToDeposit > 0 ? `$${moneyToDeposit.toLocaleString()}` : ''}${moneyToDeposit > 0 && Object.keys(resourceChanges).length > 0 ? ' and ' : ''}${Object.keys(resourceChanges).length > 0 ? 'resources' : ''}`
+      });
+
+      await Promise.all([
         Nation.update(nation.id, { treasury: nation.treasury - moneyToDeposit }),
-        Resource.update(resources.id, nationResourceUpdate),
+        Resource.update(resources.id, nationResourceUpdate), // Use resources prop
         Alliance.update(alliance.id, {
           treasury: (alliance.treasury || 0) + moneyToDeposit,
           resources: allianceResourceUpdate
         })
-      ];
-
-      await Promise.all(promises);
+      ]);
 
       setMoneyDeposit('');
       setResourceDeposits({});
       onUpdate();
+      loadTransactions();
 
     } catch (error) {
       console.error("Error depositing to alliance bank:", error);
     } finally {
-      setIsDepositing(false);
+      setIsProcessing(false);
     }
   };
 
+  // Consolidated handleWithdraw for money and resources, implicitly to self
+  const handleWithdraw = async () => {
+    if (!canWithdraw) return;
+
+    setIsProcessing(true);
+
+    const moneyToWithdraw = parseInt(moneyWithdraw) || 0;
+    const resourceChanges = {};
+
+    Object.entries(resourceWithdrawals).forEach(([res, amount]) => {
+      if (amount > 0) {
+        resourceChanges[res] = amount;
+      }
+    });
+
+    if (moneyToWithdraw <= 0 && Object.keys(resourceChanges).length === 0) {
+      setIsProcessing(false);
+      return;
+    }
+
+    // Validate alliance funds
+    if ((alliance.treasury || 0) < moneyToWithdraw) {
+      console.error("Not enough money in alliance treasury.");
+      setIsProcessing(false);
+      return;
+    }
+    for (const res in resourceChanges) {
+      if ((alliance.resources?.[res] || 0) < resourceChanges[res]) {
+        console.error(`Not enough ${res} in alliance stockpile.`);
+        setIsProcessing(false);
+        return;
+      }
+    }
+
+    try {
+      // Withdrawal recipient is always the current nation
+      const recipientNation = nation;
+
+      // Get recipient's resources
+      const [recipientResources] = await Resource.filter({ nation_id: recipientNation.id });
+
+      if (!recipientResources) {
+        console.error("Recipient nation resources not found.");
+        setIsProcessing(false);
+        return;
+      }
+
+      const recipientResourceUpdate = { ...recipientResources };
+      const allianceResourceUpdate = { ...(alliance.resources || {}) };
+
+      for (const res in resourceChanges) {
+        const amount = resourceChanges[res];
+        recipientResourceUpdate[res] = (recipientResourceUpdate[res] || 0) + amount;
+        allianceResourceUpdate[res] = (allianceResourceUpdate[res] || 0) - amount;
+      }
+
+      // Log transaction
+      await AllianceTransaction.create({
+        alliance_id: alliance.id,
+        transaction_type: 'withdrawal',
+        initiator_nation_id: nation.id,
+        recipient_nation_id: recipientNation.id, // Log current nation as recipient
+        amount: moneyToWithdraw,
+        resources: resourceChanges,
+        description: `Withdrew ${moneyToWithdraw > 0 ? `$${moneyToWithdraw.toLocaleString()}` : ''}${moneyToWithdraw > 0 && Object.keys(resourceChanges).length > 0 ? ' and ' : ''}${Object.keys(resourceChanges).length > 0 ? 'resources' : ''} to ${recipientNation.name}`
+      });
+
+      await Promise.all([
+        Nation.update(recipientNation.id, { treasury: recipientNation.treasury + moneyToWithdraw }),
+        Resource.update(recipientResources.id, recipientResourceUpdate),
+        Alliance.update(alliance.id, {
+          treasury: (alliance.treasury || 0) - moneyToWithdraw,
+          resources: allianceResourceUpdate
+        })
+      ]);
+
+      setMoneyWithdraw('');
+      setResourceWithdrawals({});
+      onUpdate();
+      loadTransactions();
+
+    } catch (error) {
+      console.error("Error withdrawing from alliance bank:", error);
+    } finally {
+      setIsProcessing(false);
+    }
+  };
 
   return (
     <Card className="bg-slate-700/50 border-slate-600">
       <CardHeader>
-        <CardTitle className="text-white flex items-center gap-2">
-          <Banknote className="w-5 h-5 text-green-400" />
-          Alliance Bank
+        <CardTitle className="flex items-center gap-2 text-amber-400">
+          <Banknote /> Alliance Bank & Stockpile
         </CardTitle>
-        <CardDescription>Deposit funds and resources for the alliance.</CardDescription>
+        <CardDescription className="text-slate-400">
+          Manage your alliance's shared treasury and resources.
+        </CardDescription>
       </CardHeader>
       <CardContent className="space-y-6">
-        <div>
-          <h4 className="font-semibold text-slate-300 mb-2">Alliance Treasury & Stockpile</h4>
-          <div className="flex flex-wrap items-center gap-x-6 gap-y-2">
-            <p className="text-2xl font-bold text-green-400">${(alliance.treasury || 0).toLocaleString()}</p>
-            <div className="flex flex-wrap gap-x-4 gap-y-1">
-              {Object.entries(alliance.resources || {}).map(([key, value]) => {
-                  if (value === 0) return null; // Don't display resources with 0 amount
-                  const Icon = resourceIcons[key] || Package; // Fallback icon if not found
-                  return (
-                      <div key={key} className="flex items-center gap-1 text-sm">
-                          <Icon className="w-4 h-4 text-amber-400" />
-                          <span className="capitalize text-slate-400">{key}:</span>
-                          <span className="font-medium text-white">{value.toLocaleString()}</span>
-                      </div>
-                  )
-              })}
-            </div>
-          </div>
+        <div className="text-center bg-slate-800 p-4 rounded-lg">
+          <p className="text-sm text-slate-400">Alliance Treasury</p>
+          <p className="text-3xl font-bold text-green-400">${(alliance.treasury || 0).toLocaleString()}</p>
         </div>
 
-        <div className="grid md:grid-cols-2 gap-6">
-          <div className="space-y-4">
-            <h4 className="font-semibold text-slate-300">Deposit Money</h4>
-            <div className="space-y-2">
-              <Label htmlFor="deposit-money">Amount (Available: ${nation.treasury.toLocaleString()})</Label>
-              <Input 
-                id="deposit-money" 
-                type="number" 
-                placeholder="0" 
-                value={moneyDeposit} 
-                onChange={e => setMoneyDeposit(e.target.value)} 
-                className="bg-slate-600 border-slate-500"/>
-            </div>
-          </div>
-          <div className="space-y-4">
-            <h4 className="font-semibold text-slate-300">Deposit Resources</h4>
-            <div className="space-y-2 max-h-60 overflow-y-auto pr-2 bg-slate-800/50 p-3 rounded-lg">
-              {resourceTypes.map(res => {
-                  const Icon = resourceIcons[res] || Package; // Fallback icon
-                  const available = resources?.[res] || 0;
-                  return (
+        <Tabs defaultValue="deposit-money">
+          <TabsList className="grid w-full grid-cols-2">
+            <TabsTrigger value="deposit-money">Deposit</TabsTrigger>
+            <TabsTrigger value="withdraw-money" disabled={!canWithdraw}>Withdraw</TabsTrigger>
+          </TabsList>
+          <TabsContent value="deposit-money" className="pt-4">
+            <div className="space-y-4">
+              <div>
+                <Label className="text-slate-300">Deposit Money</Label>
+                <div className="flex gap-2">
+                  <Input
+                    type="number"
+                    placeholder={`Your treasury: $${nation.treasury.toLocaleString()}`}
+                    value={moneyDeposit}
+                    onChange={(e) => setMoneyDeposit(e.target.value)}
+                    className="bg-slate-600 border-slate-500"
+                  />
+                  <Button
+                    onClick={handleDeposit}
+                    disabled={isProcessing || ((parseInt(moneyDeposit) || 0) <= 0 && Object.values(resourceDeposits).every(v => (v || 0) <= 0))}
+                  >
+                    {isProcessing ? <Loader2 className="w-4 h-4 animate-spin" /> : <Send className="w-4 h-4" />}
+                  </Button>
+                </div>
+              </div>
+              <div>
+                <Label className="text-slate-300">Deposit Resources</Label>
+                <div className="space-y-2 max-h-60 overflow-y-auto pr-2 bg-slate-800/50 p-3 rounded-md">
+                  {resourceTypes.map(res => {
+                    const Icon = resourceIcons[res] || Package;
+                    const available = resources?.[res] || 0; // Use resources prop
+                    return (
                       <div key={res} className="grid grid-cols-3 items-center gap-2">
+                        <div className="flex items-center gap-2 col-span-1">
+                          <Icon className="w-4 h-4 text-slate-400" />
+                          <Label className="capitalize text-slate-300">{res}</Label>
+                        </div>
+                        <span className="text-xs text-slate-400 text-right">({available.toLocaleString()} avail.)</span>
+                        <Input
+                          type="number"
+                          placeholder="0"
+                          value={resourceDeposits[res] || ''}
+                          onChange={(e) => handleResourceDeposit(res, e.target.value)}
+                          className="bg-slate-600 border-slate-500 h-8"
+                          disabled={isProcessing}
+                        />
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            </div>
+          </TabsContent>
+          <TabsContent value="withdraw-money" className="pt-4">
+            {canWithdraw ? (
+              <div className="space-y-4">
+                <div>
+                  <Label className="text-slate-300">Withdraw Money</Label>
+                  <div className="flex gap-2">
+                    <Input
+                      type="number"
+                      placeholder={`Alliance treasury: $${(alliance.treasury || 0).toLocaleString()}`}
+                      value={moneyWithdraw}
+                      onChange={(e) => setMoneyWithdraw(e.target.value)}
+                      className="bg-slate-600 border-slate-500"
+                    />
+                    <Button
+                      onClick={handleWithdraw}
+                      disabled={isProcessing || ((parseInt(moneyWithdraw) || 0) <= 0 && Object.values(resourceWithdrawals).every(v => (v || 0) <= 0))}
+                    >
+                      {isProcessing ? <Loader2 className="w-4 h-4 animate-spin" /> : <Banknote className="w-4 h-4" />}
+                    </Button>
+                  </div>
+                </div>
+                <div>
+                  <Label className="text-slate-300">Withdraw Resources</Label>
+                  <div className="space-y-2 max-h-60 overflow-y-auto pr-2 bg-slate-800/50 p-3 rounded-md">
+                    {resourceTypes.map(res => {
+                      const Icon = resourceIcons[res] || Package;
+                      const available = alliance.resources?.[res] || 0;
+                      return (
+                        <div key={res} className="grid grid-cols-3 items-center gap-2">
                           <div className="flex items-center gap-2 col-span-1">
-                              <Icon className="w-4 h-4 text-slate-400" />
-                              <Label className="text-slate-300 capitalize">{res}</Label>
+                            <Icon className="w-4 h-4 text-slate-400" />
+                            <Label className="capitalize text-slate-300">{res}</Label>
                           </div>
                           <span className="text-xs text-slate-400 text-right">({available.toLocaleString()} avail.)</span>
                           <Input
-                              type="number"
-                              placeholder="0"
-                              value={resourceDeposits[res] || ''}
-                              onChange={e => handleResourceChange(res, e.target.value)}
-                              className="bg-slate-600 border-slate-500 h-8"
+                            type="number"
+                            placeholder="0"
+                            value={resourceWithdrawals[res] || ''}
+                            onChange={(e) => handleResourceWithdrawal(res, e.target.value)}
+                            className="bg-slate-600 border-slate-500 h-8"
+                            disabled={isProcessing}
                           />
-                      </div>
-                  )
-              })}
-            </div>
-          </div>
-        </div>
-
-        <div className="flex justify-end gap-2 mt-6 border-t border-slate-600 pt-6">
-          <Button 
-            onClick={() => handleDeposit(false)} 
-            disabled={isDepositing || ((parseInt(moneyDeposit) || 0) <= 0 && Object.values(resourceDeposits).every(v => (v || 0) <= 0)) }
-            className="bg-blue-600 hover:bg-blue-700"
-          >
-            <Send className="w-4 h-4 mr-2" />
-            {isDepositing ? 'Depositing...' : 'Deposit Selected'}
-          </Button>
-          <Button 
-            variant="destructive" 
-            onClick={() => handleDeposit(true)} 
-            disabled={isDepositing}
-          >
-            <Asterisk className="w-4 h-4 mr-2" />
-            {isDepositing ? 'Depositing...' : 'Deposit All'}
-          </Button>
-        </div>
-      </CardContent>
-    </Card>
-  );
-}
-
-function AllianceManagement({ alliance, allianceMembers, founderNation, onUpdate }) {
-  const [taxRate, setTaxRate] = useState(alliance.tax_rate || 0);
-
-  const handleTaxChange = async (newRate) => {
-    setTaxRate(newRate);
-    await Alliance.update(alliance.id, { tax_rate: newRate });
-    onUpdate();
-  };
-  
-  const handleRoleChange = async (nationId, newRole) => {
-    const newRoles = { ...alliance.member_roles, [nationId]: newRole };
-    await Alliance.update(alliance.id, { member_roles: newRoles });
-    onUpdate();
-  }
-
-  const allMembers = [founderNation, ...allianceMembers].filter(Boolean);
-
-  return (
-    <Card className="bg-slate-700/50 border-slate-600">
-      <CardHeader>
-        <CardTitle className="text-white flex items-center gap-2">
-          <Settings className="w-5 h-5 text-amber-400" />
-          Alliance Management
-        </CardTitle>
-      </CardHeader>
-      <CardContent className="space-y-6">
-        {/* Tax Management */}
-        <div>
-          <h4 className="font-semibold text-slate-300 mb-2 flex items-center gap-2">
-            <TrendingUp className="w-4 h-4"/>
-            Taxation
-          </h4>
-          <div className="flex items-center gap-4">
-            <Slider
-              value={[taxRate]}
-              onValueChange={(val) => handleTaxChange(val[0])}
-              max={25}
-              step={1}
-              className="flex-grow"
-            />
-            <span className="font-bold text-amber-400 text-lg">{taxRate}%</span>
-          </div>
-          <p className="text-xs text-slate-400 mt-2">Set the income tax rate for all alliance members. Funds are automatically transferred to the alliance bank each turn.</p>
-        </div>
-        
-        {/* Role Management */}
-        <div>
-          <h4 className="font-semibold text-slate-300 mb-2 flex items-center gap-2">
-            <UserCog className="w-4 h-4"/>
-            Member Roles
-          </h4>
-          <div className="space-y-2">
-            {allMembers.map(member => (
-              <div key={member.id} className="flex items-center justify-between p-2 bg-slate-800 rounded">
-                <span className="text-white">{member.name}</span>
-                <Select 
-                  value={alliance.member_roles[member.id] || 'member'} 
-                  onValueChange={(newRole) => handleRoleChange(member.id, newRole)}
-                  disabled={alliance.founder_nation_id === member.id}
-                >
-                  <SelectTrigger className="w-32 bg-slate-600 border-slate-500">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="founder">Founder</SelectItem>
-                    <SelectItem value="leader">Leader</SelectItem>
-                    <SelectItem value="officer">Officer</SelectItem>
-                    <SelectItem value="treasurer">Treasurer</SelectItem>
-                    <SelectItem value="member">Member</SelectItem>
-                  </SelectContent>
-                </Select>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
               </div>
-            ))}
-          </div>
-        </div>
+            ) : (
+              <p className="text-center text-slate-400">You do not have permission to withdraw funds.</p>
+            )}
+          </TabsContent>
+        </Tabs>
       </CardContent>
     </Card>
   );
 }
 
 export default function MyAlliance({ alliance, nation, onUpdate }) {
-  const [allianceMembers, setAllianceMembers] = useState([]);
   const [founderNation, setFounderNation] = useState(null);
   const [nationResources, setNationResources] = useState(null);
   const [isLoading, setIsLoading] = useState(false);
+  const [showDisbandConfirm, setShowDisbandConfirm] = useState(false);
+
+  const [isEditing, setIsEditing] = useState(false);
+  const [editedDescription, setEditedDescription] = useState(alliance ? alliance.description : '');
+  const [isDisbanding, setIsDisbanding] = useState(false);
+  const [showLeaveConfirm, setShowLeaveConfirm] = useState(false);
+  const [isLeaving, setIsLeaving] = useState(false);
+
+
+  const isFounder = alliance?.founder_nation_id === nation?.id;
 
   useEffect(() => {
     if (alliance) {
       loadAllianceDetails();
+      setEditedDescription(alliance.description); // Initialize edited description when alliance loads
     }
-    if(nation) {
-        loadNationResources();
-    }
-  }, [alliance, nation]);
+  }, [alliance]);
+
+  useEffect(() => {
+    const loadResources = async () => {
+      if (nation) {
+        const [res] = await Resource.filter({ nation_id: nation.id });
+        setNationResources(res);
+      }
+    };
+    loadResources();
+  }, [nation]);
 
   const loadAllianceDetails = async () => {
     setIsLoading(true);
@@ -310,36 +429,75 @@ export default function MyAlliance({ alliance, nation, onUpdate }) {
       const founder = allNations.find(n => n.id === alliance.founder_nation_id);
       setFounderNation(founder);
 
-      const members = alliance.member_nations
-        .map(nationId => allNations.find(n => n.id === nationId))
-        .filter(Boolean);
-      setAllianceMembers(members);
     } catch (error) {
       console.error("Error loading alliance details:", error);
     }
     setIsLoading(false);
   };
-  
-  const loadNationResources = async () => {
-    const [res] = await Resource.filter({nation_id: nation.id});
-    setNationResources(res);
-  }
 
-  const handleLeaveAlliance = async () => {
-    if (!alliance || !nation) return;
+  const onUpdateDescription = async () => {
+    if (!alliance) return;
+    try {
+      await Alliance.update(alliance.id, { description: editedDescription });
+      setIsEditing(false);
+      onUpdate(); // Trigger refresh of alliance data in parent
+    } catch (error) {
+      console.error("Error updating alliance description:", error);
+    }
+  };
+
+  const handleDisband = async () => {
+    setIsDisbanding(true);
+    if (!alliance || !nation || !isFounder) {
+      setIsDisbanding(false);
+      return;
+    }
 
     try {
-      if (alliance.founder_nation_id === nation.id) {
-        await Alliance.update(alliance.id, { active: false });
-      } else {
-        const updatedMembers = alliance.member_nations.filter(id => id !== nation.id);
-        const updatedRoles = {...alliance.member_roles};
-        delete updatedRoles[nation.id];
-        await Alliance.update(alliance.id, { member_nations: updatedMembers, member_roles: updatedRoles });
-      }
-      onUpdate();
+      await Alliance.update(alliance.id, { active: false });
+      onUpdate(); // Triggers a reload of user's state, removing alliance if active = false implies that
     } catch (error) {
-      console.error("Error leaving alliance:", error);
+      console.error("Error disbanding alliance:", error);
+    } finally {
+      setShowDisbandConfirm(false);
+      setIsDisbanding(false);
+    }
+  };
+
+  const handleLeaveAlliance = async () => {
+    if (isFounder || !nation || !alliance) return;
+    setIsLeaving(true);
+
+    try {
+      // 1. Remove nation from members list
+      const newMemberNations = alliance.member_nations.filter(id => id !== nation.id);
+      const newMemberRoles = { ...alliance.member_roles };
+      delete newMemberRoles[nation.id];
+
+      // 2. Recalculate alliance stats
+      const allNationsInGame = await Nation.list(); // Fetch all nations to find remaining members
+      const remainingNationIds = [alliance.founder_nation_id, ...newMemberNations];
+      const remainingNationsData = allNationsInGame.filter(n => remainingNationIds.includes(n.id));
+
+      const newMilitaryStrength = remainingNationsData.reduce((sum, n) => sum + (n.military_strength || 0), 0);
+      const newTotalCities = remainingNationsData.reduce((sum, n) => sum + (n.cities || 0), 0);
+
+      // 3. Update the alliance
+      await Alliance.update(alliance.id, {
+        member_nations: newMemberNations,
+        member_roles: newMemberRoles,
+        total_military_strength: newMilitaryStrength,
+        total_cities: newTotalCities,
+      });
+
+      // 4. Refresh parent component, which will change the view (user no longer in alliance)
+      onUpdate();
+
+    } catch (error) {
+      console.error("Failed to leave alliance:", error);
+    } finally {
+      setIsLeaving(false);
+      setShowLeaveConfirm(false);
     }
   };
 
@@ -357,81 +515,182 @@ export default function MyAlliance({ alliance, nation, onUpdate }) {
     );
   }
 
-  const myRole = alliance.member_roles?.[nation.id] || 'member';
-  const canManage = ['founder', 'leader'].includes(myRole);
-  const isFounder = myRole === 'founder';
-  const totalMembers = (alliance.member_nations?.length || 0) + 1;
-
   return (
     <div className="space-y-6">
       <Card className="bg-slate-800/80 border-slate-700 backdrop-blur-sm">
         <CardHeader>
           <div className="flex justify-between items-start">
-            <div>
-              <CardTitle className="text-white text-2xl flex items-center gap-2">
-                {alliance.name}
-                <Badge className="bg-purple-500/20 text-purple-400 border-purple-500/30 capitalize">
-                  {myRole}
-                </Badge>
-              </CardTitle>
-              <p className="text-slate-400 mt-2">{alliance.description}</p>
-            </div>
-            <div className="flex gap-2">
-              <Button 
-                variant="destructive" 
-                onClick={handleLeaveAlliance}
-                className="bg-red-600 hover:bg-red-700"
-              >
-                <LogOut className="w-4 h-4 mr-2" />
-                {isFounder ? 'Disband' : 'Leave'}
-              </Button>
+            <div className="flex items-center gap-4">
+              <div className="w-12 h-12 bg-gradient-to-br from-purple-600 to-indigo-600 rounded-lg flex items-center justify-center">
+                <Shield className="w-7 h-7 text-white" />
+              </div>
+              <div>
+                <CardTitle className="text-3xl font-bold text-white">{alliance.name}</CardTitle>
+                <CardDescription className="text-slate-400">{alliance.description}</CardDescription>
+              </div>
             </div>
           </div>
         </CardHeader>
         <CardContent>
-            {/* Stats */}
+          <div className="grid grid-cols-1 md:grid-cols-4 gap-6">
+            <div className="flex items-center gap-2 text-sm">
+              <Building2 className="w-4 h-4 text-amber-400" />
+              <span className="text-slate-400">Total Cities:</span>
+              <span className="text-white font-medium">{alliance.total_cities || 0}</span>
+            </div>
+            <div className="flex items-center gap-2 text-sm">
+              <Users className="w-4 h-4 text-blue-400" />
+              <span className="text-slate-400">Members:</span>
+              <span className="text-white font-medium">{(alliance.member_nations?.length || 0) + (alliance.founder_nation_id ? 1 : 0)}</span>
+            </div>
+            <div className="flex items-center gap-2 text-sm">
+              <Shield className="w-4 h-4 text-red-400" />
+              <span className="text-slate-400">Military Power:</span>
+              <span className="text-white font-medium">{(alliance.total_military_strength || 0).toLocaleString()}</span>
+            </div>
+            <div className="flex items-center gap-2 text-sm">
+              <DollarSign className="w-4 h-4 text-green-400" />
+              <span className="text-slate-400">Treasury:</span>
+              <span className="text-white font-medium">${(alliance.treasury || 0).toLocaleString()}</span>
+            </div>
+          </div>
+
+          <div className="mt-6 pt-6 border-t border-slate-700">
+            <div className="flex items-center gap-2 mb-2">
+              <Crown className="w-4 h-4 text-amber-400" />
+              <span className="text-slate-300 font-medium">Leadership</span>
+            </div>
+            <div className="text-sm text-slate-400">
+              Founded by: <span className="text-white font-medium">{founderNation?.name || 'Unknown Nation'}</span> on {format(new Date(alliance.created_date), "PPP")}
+            </div>
+          </div>
         </CardContent>
       </Card>
-      
-      {nationResources && <AllianceBank alliance={alliance} nation={nation} resources={nationResources} onUpdate={onUpdate} />}
-      
-      {canManage && <AllianceManagement alliance={alliance} allianceMembers={allianceMembers} founderNation={founderNation} onUpdate={onUpdate} />}
 
-      {/* Leadership & Members Cards ... */}
-       <Card className="bg-slate-800/80 border-slate-700 backdrop-blur-sm">
-        <CardHeader>
-          <CardTitle className="text-white flex items-center gap-2">
-            <Users className="w-5 h-5 text-blue-400" />
-            Alliance Members ({totalMembers})
-          </CardTitle>
-        </CardHeader>
-        <CardContent>
-          <div className="space-y-3">
-             {[founderNation, ...allianceMembers].filter(Boolean).map((member) => (
-                <div key={member.id} className="flex items-center justify-between p-3 bg-slate-700/50 rounded-lg">
-                  <div className="flex items-center gap-3">
-                    <Users className="w-5 h-5 text-blue-400" />
-                    <div>
-                      <div className="text-white font-medium">{member.name}</div>
-                      <div className="text-sm text-slate-400">Led by {member.leader_name}</div>
-                    </div>
-                  </div>
-                  <div className="flex items-center gap-2">
-                    <Badge variant="outline" className="border-slate-600 text-slate-300 capitalize">
-                      {alliance.member_roles?.[member.id] || 'Member'}
-                    </Badge>
-                    {canManage && nation.id !== member.id && (
-                      <Button variant="ghost" size="sm" className="text-red-400 hover:text-red-300">
-                        <UserMinus className="w-4 h-4" />
-                      </Button>
-                    )}
-                  </div>
+      {isFounder && (
+        <Card className="bg-slate-800/80 border-slate-700 backdrop-blur-sm">
+          <CardHeader>
+            <CardTitle className="text-white flex items-center gap-2">
+              <Edit className="w-5 h-5" />
+              Edit Alliance Description
+            </CardTitle>
+            <CardDescription>Update the public description of your alliance.</CardDescription>
+          </CardHeader>
+          <CardContent>
+            {isEditing ? (
+              <div className="flex flex-col gap-2">
+                <Input
+                  value={editedDescription}
+                  onChange={(e) => setEditedDescription(e.target.value)}
+                  className="bg-slate-600 border-slate-500"
+                />
+                <div className="flex gap-2">
+                  <Button onClick={onUpdateDescription}>Save</Button>
+                  <Button variant="outline" onClick={() => { setIsEditing(false); setEditedDescription(alliance.description); }}>Cancel</Button>
                 </div>
-              ))}
-          </div>
-        </CardContent>
-      </Card>
+              </div>
+            ) : (
+              <div className="flex justify-between items-center">
+                <p className="text-slate-400 italic">{alliance.description}</p>
+                <Button variant="outline" size="sm" onClick={() => setIsEditing(true)}>
+                  <Edit className="w-4 h-4 mr-2" /> Edit
+                </Button>
+              </div>
+            )}
+          </CardContent>
+        </Card>
+      )}
 
+      <AllianceLogoUpload
+        alliance={alliance}
+        nation={nation}
+        onUpdate={onUpdate}
+      />
+
+      {isFounder && (
+        <Card className="bg-slate-800/80 border-red-500/30">
+          <CardHeader>
+            <CardTitle className="text-red-400 flex items-center gap-2">
+              <Trash2 className="w-5 h-5" />
+              Disband Alliance
+            </CardTitle>
+            <CardDescription>Permanently disband your alliance. This action cannot be undone.</CardDescription>
+          </CardHeader>
+          <CardContent>
+            <Button onClick={() => setShowDisbandConfirm(true)} variant="destructive">
+              <X className="w-4 h-4 mr-2" /> Disband Alliance
+            </Button>
+          </CardContent>
+        </Card>
+      )}
+
+      {!isFounder && (
+        <Card className="bg-slate-800/80 border-red-500/30">
+            <CardHeader>
+                <CardTitle className="text-red-400 flex items-center gap-2">
+                  <UserX className="w-5 h-5" />
+                  Membership Actions
+                </CardTitle>
+                <CardDescription>Actions that will remove you from this alliance.</CardDescription>
+            </CardHeader>
+            <CardContent>
+                <div className="flex justify-between items-center">
+                    <div>
+                        <h4 className="font-semibold text-white">Leave Alliance</h4>
+                        <p className="text-sm text-slate-400">You will no longer be a member and will lose all associated benefits and permissions.</p>
+                    </div>
+                    <Button variant="destructive" onClick={() => setShowLeaveConfirm(true)} disabled={isLeaving}>
+                        <X className="w-4 h-4 mr-2" />
+                        Leave Alliance
+                    </Button>
+                </div>
+            </CardContent>
+        </Card>
+      )}
+
+      {nationResources && <AllianceBank alliance={alliance} nation={nation} resources={nationResources} onUpdate={onUpdate} />}
+
+      {isFounder && (
+        <AllianceMerger
+          myAlliance={alliance}
+          nation={nation}
+          onUpdate={onUpdate}
+        />
+      )}
+
+      <AlertDialog open={showDisbandConfirm} onOpenChange={setShowDisbandConfirm}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Are you absolutely sure?</AlertDialogTitle>
+            <AlertDialogDescription>
+              This action cannot be undone. This will permanently disband your alliance, and all members will be removed.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={isDisbanding}>Cancel</AlertDialogCancel>
+            <AlertDialogAction onClick={handleDisband} disabled={isDisbanding} className="bg-red-600 hover:bg-red-700">
+              {isDisbanding ? 'Disbanding...' : 'Disband Alliance'}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+
+      <AlertDialog open={showLeaveConfirm} onOpenChange={setShowLeaveConfirm}>
+          <AlertDialogContent>
+              <AlertDialogHeader>
+                  <AlertDialogTitle>Are you absolutely sure?</AlertDialogTitle>
+                  <AlertDialogDescription>
+                      This action cannot be undone. You will be removed from {alliance.name}. You will lose any roles and permissions you have. To rejoin, you would need to be invited again.
+                  </AlertDialogDescription>
+              </AlertDialogHeader>
+              <AlertDialogFooter>
+                  <AlertDialogCancel disabled={isLeaving}>Cancel</AlertDialogCancel>
+                  <AlertDialogAction onClick={handleLeaveAlliance} disabled={isLeaving} className="bg-red-600 hover:bg-red-700">
+                      {isLeaving ? 'Leaving...' : 'Yes, Leave Alliance'}
+                  </AlertDialogAction>
+              </AlertDialogFooter>
+          </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 }

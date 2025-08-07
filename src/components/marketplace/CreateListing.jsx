@@ -3,7 +3,7 @@ import React, { useState } from "react";
 import {
   Card,
   CardContent,
-  CardDescription, // Added CardDescription
+  CardDescription,
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
@@ -11,14 +11,14 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { MarketListing, Nation, Resource } from "@/api/entities"; // Added Nation
-import { Plus, Tag } from "lucide-react"; // Changed icons from DollarSign, Package to Tag
+import { MarketListing, Nation, Resource } from "@/api/entities";
+import { Plus, Tag } from "lucide-react";
 
 const resourceTypes = [
   { value: 'oil', label: 'Oil' },
   { value: 'iron', label: 'Iron' },
   { value: 'steel', label: 'Steel' },
-  { value: 'aluminum', label: 'Aluminum' }, // Added Aluminum
+  { value: 'aluminum', label: 'Aluminum' },
   { value: 'coal', label: 'Coal' },
   { value: 'uranium', label: 'Uranium' },
   { value: 'food', label: 'Food' },
@@ -26,7 +26,8 @@ const resourceTypes = [
   { value: 'bauxite', label: 'Bauxite' },
   { value: 'copper', label: 'Copper' },
   { value: 'diamonds', label: 'Diamonds' },
-  { value: 'wood', label: 'Wood' }
+  { value: 'wood', label: 'Wood' },
+  { value: 'ammo', label: 'Ammo' }
 ];
 
 export default function CreateListing({ nation, resources, onUpdate }) {
@@ -46,7 +47,7 @@ export default function CreateListing({ nation, resources, onUpdate }) {
 
   const handleSubmit = async (e) => {
     e.preventDefault();
-    if (!canList) return;
+    if (!canList || !resources || !nation) return;
 
     setIsCreating(true);
     try {
@@ -68,11 +69,7 @@ export default function CreateListing({ nation, resources, onUpdate }) {
         ...resources,
         [listingData.resource_type]: selectedResourceAmount - quantity
       };
-      // Assuming resources.id is the ID of the nation's resource document,
-      // which should be passed or derived if not directly on 'resources' object.
-      // If 'resources' is the actual Resource document, then resources.id is correct.
-      // If it's just the resources object, we might need a way to get the resource doc ID,
-      // or update by nation ID. For now, preserving existing logic.
+      
       await Resource.update(resources.id, updatedResources);
 
       // Reset form
@@ -93,7 +90,7 @@ export default function CreateListing({ nation, resources, onUpdate }) {
     <Card className="bg-slate-800/80 border-slate-700 backdrop-blur-sm max-w-2xl mx-auto">
       <CardHeader>
         <CardTitle className="text-white flex items-center gap-2">
-          <Tag className="w-6 h-6 text-green-400" /> {/* Changed from Package to Tag */}
+          <Tag className="w-6 h-6 text-green-400" />
           Create Resource Listing
         </CardTitle>
       </CardHeader>
@@ -163,7 +160,7 @@ export default function CreateListing({ nation, resources, onUpdate }) {
                   <div className="flex items-center justify-between">
                     <span className="text-slate-400">Total Value:</span>
                     <div className="flex items-center gap-2">
-                      <Tag className="w-5 h-5 text-green-400" /> {/* Changed from DollarSign to Tag */}
+                      <Tag className="w-5 h-5 text-green-400" />
                       <span className="text-green-400 font-bold text-lg">
                         ${totalValue.toLocaleString()}
                       </span>

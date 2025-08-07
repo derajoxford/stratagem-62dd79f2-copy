@@ -13,13 +13,19 @@ import {
   Shield, 
   Globe,
   UserPlus,
-  Star
+  Star,
+  UserCog,
+  Handshake,
+  Mail
 } from "lucide-react";
 
 import AllianceDirectory from "../components/diplomacy/AllianceDirectory";
 import CreateAlliance from "../components/diplomacy/CreateAlliance";
 import MyAlliance from "../components/diplomacy/MyAlliance";
 import AllianceInvitations from "../components/diplomacy/AllianceInvitations";
+import RoleManagement from "../components/diplomacy/RoleManagement";
+import TreatyManagement from "../components/diplomacy/TreatyManagement";
+import AllianceMembers from "../components/diplomacy/AllianceMembers";
 
 export default function DiplomacyPage() {
   const [nation, setNation] = useState(null);
@@ -46,7 +52,6 @@ export default function DiplomacyPage() {
         
         setAlliances(allianceData);
         
-        // Find user's alliance
         const userAlliance = allianceData.find(alliance => 
           alliance.founder_nation_id === userNation.id || 
           alliance.member_nations.includes(userNation.id)
@@ -190,20 +195,41 @@ export default function DiplomacyPage() {
         </div>
 
         {/* Main Diplomacy Tabs */}
-        <Tabs defaultValue="directory" className="w-full">
-          <TabsList className="grid w-full grid-cols-4 bg-slate-800/50">
+        <Tabs defaultValue={myAlliance ? "overview" : "directory"} className="w-full">
+          <TabsList className={`grid w-full ${myAlliance ? 'grid-cols-6' : 'grid-cols-2'} bg-slate-800/50`}>
             <TabsTrigger value="directory" className="data-[state=active]:bg-slate-700">
               Alliance Directory
             </TabsTrigger>
-            <TabsTrigger value="my-alliance" className="data-[state=active]:bg-slate-700">
-              My Alliance
-            </TabsTrigger>
-            <TabsTrigger value="create" className="data-[state=active]:bg-slate-700">
-              Create Alliance
-            </TabsTrigger>
-            <TabsTrigger value="invitations" className="data-[state=active]:bg-slate-700">
-              Invitations
-            </TabsTrigger>
+            
+            {!myAlliance && (
+              <TabsTrigger value="create" className="data-[state=active]:bg-slate-700">
+                Create Alliance
+              </TabsTrigger>
+            )}
+            
+            {myAlliance && (
+              <>
+                <TabsTrigger value="overview" className="data-[state=active]:bg-slate-700">
+                  My Alliance
+                </TabsTrigger>
+                <TabsTrigger value="members" className="data-[state=active]:bg-slate-700">
+                  <Users className="w-4 h-4 mr-1" />
+                  Members
+                </TabsTrigger>
+                <TabsTrigger value="roles" className="data-[state=active]:bg-slate-700">
+                  <UserCog className="w-4 h-4 mr-1" />
+                  Roles
+                </TabsTrigger>
+                <TabsTrigger value="invitations" className="data-[state=active]:bg-slate-700">
+                  <Mail className="w-4 h-4 mr-1" />
+                  Invitations
+                </TabsTrigger>
+                <TabsTrigger value="treaties" className="data-[state=active]:bg-slate-700">
+                  <Handshake className="w-4 h-4 mr-1" />
+                  Treaties
+                </TabsTrigger>
+              </>
+            )}
           </TabsList>
           
           <TabsContent value="directory" className="mt-6">
@@ -215,28 +241,58 @@ export default function DiplomacyPage() {
             />
           </TabsContent>
           
-          <TabsContent value="my-alliance" className="mt-6">
-            <MyAlliance 
-              alliance={myAlliance}
-              nation={nation}
-              onUpdate={loadDiplomacyData}
-            />
-          </TabsContent>
-
-          <TabsContent value="create" className="mt-6">
-            <CreateAlliance 
-              nation={nation}
-              hasAlliance={!!myAlliance}
-              onUpdate={loadDiplomacyData}
-            />
-          </TabsContent>
+          {!myAlliance && (
+            <TabsContent value="create" className="mt-6">
+              <CreateAlliance 
+                nation={nation}
+                hasAlliance={!!myAlliance}
+                onUpdate={loadDiplomacyData}
+              />
+            </TabsContent>
+          )}
           
-          <TabsContent value="invitations" className="mt-6">
-            <AllianceInvitations 
-              nation={nation}
-              onUpdate={loadDiplomacyData}
-            />
-          </TabsContent>
+          {myAlliance && (
+            <>
+              <TabsContent value="overview" className="mt-6">
+                <MyAlliance 
+                  alliance={myAlliance}
+                  nation={nation}
+                  onUpdate={loadDiplomacyData}
+                />
+              </TabsContent>
+              
+              <TabsContent value="members" className="mt-6">
+                <AllianceMembers 
+                  alliance={myAlliance}
+                  currentUserNation={nation}
+                  onUpdate={loadDiplomacyData}
+                />
+              </TabsContent>
+
+              <TabsContent value="roles" className="mt-6">
+                <RoleManagement 
+                  alliance={myAlliance}
+                  nation={nation}
+                  onUpdate={loadDiplomacyData}
+                />
+              </TabsContent>
+              
+              <TabsContent value="invitations" className="mt-6">
+                <AllianceInvitations 
+                  nation={nation}
+                  onUpdate={loadDiplomacyData}
+                />
+              </TabsContent>
+
+              <TabsContent value="treaties" className="mt-6">
+                <TreatyManagement 
+                  myAlliance={myAlliance}
+                  nation={nation}
+                  onUpdate={loadDiplomacyData}
+                />
+              </TabsContent>
+            </>
+          )}
         </Tabs>
       </div>
     </div>

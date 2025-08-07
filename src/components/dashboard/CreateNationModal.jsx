@@ -1,4 +1,3 @@
-
 import React, { useState } from "react";
 import {
   Dialog,
@@ -10,8 +9,8 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Nation, Military, Resource, User } from "@/api/entities"; // Added User to imports, removed City and Infrastructure as they are no longer created here
-import { Globe } from "lucide-react";
+import { Nation, Military, Resource, User, GameState, GameConfig } from "@/api/entities";
+import { Globe, Loader2 } from "lucide-react";
 
 const governmentTypes = [
   { value: "democracy", label: "Democracy" },
@@ -21,51 +20,77 @@ const governmentTypes = [
   { value: "federation", label: "Federation" }
 ];
 
-export default function CreateNationModal({ open, onOpenChange, onNationCreated }) {
-  // Replaced nationData object with individual state variables as per outline
+export default function CreateNationModal({ onNationCreated }) {
   const [name, setName] = useState("");
   const [leaderName, setLeaderName] = useState("");
   const [governmentType, setGovernmentType] = useState("democracy");
   const [isCreating, setIsCreating] = useState(false);
+  const [feedback, setFeedback] = useState("");
 
-  // Renamed handleSubmit to handleCreateNation and updated logic as per outline
   const handleCreateNation = async (e) => {
-    e.preventDefault(); // Keep preventDefault for form submission
-    // Use new state variables for validation
+    e.preventDefault();
     if (!name || !leaderName) return;
 
     setIsCreating(true);
+    setFeedback("Initializing game state...");
     try {
-      const currentUser = await User.me(); // Fetch current user as per outline
+      // Get current user first to ensure we have the right user context
+      const currentUser = await User.me();
+      console.log("Creating nation for user:", currentUser.email);
 
-      // Create nation with simplified attributes
+      // Initialize game state if needed
+      const [gameStateList, gameConfigList] = await Promise.all([
+        GameState.list(),
+        GameConfig.list()
+      ]);
+
+      if (gameConfigList.length === 0) {
+        setFeedback("Creating game configuration...");
+        await GameConfig.create({});
+      }
+
+      if (gameStateList.length === 0) {
+        setFeedback("Setting up game clock...");
+        await GameState.create({
+          last_turn_processed_at: new Date().toISOString(),
+        });
+      }
+
+      setFeedback("Establishing your nation...");
+      
+      // Create the nation - the created_by field should be set automatically by the system
       const newNation = await Nation.create({
         name: name,
         leader_name: leaderName,
         government_type: governmentType,
-        created_by: currentUser.email, // Added created_by as per outline
-        // Initial values like cities, population, treasury, etc., are removed as per city-centric logic
+        active: true // Ensure the nation is marked as active
       });
 
-      // Create initial military and resources without specific values (backend defaults will apply)
+      console.log("New nation created:", newNation);
+
+      setFeedback("Deploying initial forces and resources...");
       await Promise.all([
         Resource.create({ nation_id: newNation.id }),
         Military.create({ nation_id: newNation.id })
       ]);
 
-      // Removed City creation and Infrastructure creation as per outline
+      setFeedback("Nation successfully established!");
+      
+      // Wait a moment then call the callback
+      setTimeout(() => {
+        onNationCreated();
+      }, 1000);
 
-      onNationCreated(); // Call without newNation object as per outline
-      onOpenChange(false); // Close modal using onOpenChange prop
     } catch (error) {
       console.error("Error creating nation:", error);
+      setFeedback(`Error: ${error.message}`);
+      setIsCreating(false);
     }
-    setIsCreating(false);
   };
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="bg-slate-800 border-slate-700">
+    <Dialog open={true}>
+      <DialogContent className="bg-slate-800 border-slate-700" onInteractOutside={(e) => e.preventDefault()}>
         <DialogHeader>
           <DialogTitle className="text-white flex items-center gap-2">
             <Globe className="w-5 h-5 text-amber-400" />
@@ -73,16 +98,17 @@ export default function CreateNationModal({ open, onOpenChange, onNationCreated 
           </DialogTitle>
         </DialogHeader>
         
-        <form onSubmit={handleCreateNation} className="space-y-6"> {/* Updated onSubmit handler */}
+        <form onSubmit={handleCreateNation} className="space-y-6">
           <div className="space-y-2">
             <Label htmlFor="nationName" className="text-slate-300">Nation Name</Label>
             <Input
               id="nationName"
-              value={name} // Use new state variable
-              onChange={(e) => setName(e.target.value)} // Use new setter
-              placeholder="Enter your nation's name"
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              placeholder="e.g., Republic of Stratagem"
               className="bg-slate-700 border-slate-600 text-white"
               required
+              disabled={isCreating}
             />
           </div>
 
@@ -90,19 +116,21 @@ export default function CreateNationModal({ open, onOpenChange, onNationCreated 
             <Label htmlFor="leaderName" className="text-slate-300">Leader Name</Label>
             <Input
               id="leaderName"
-              value={leaderName} // Use new state variable
-              onChange={(e) => setLeaderName(e.target.value)} // Use new setter
-              placeholder="Enter your leader's name"
+              value={leaderName}
+              onChange={(e) => setLeaderName(e.target.value)}
+              placeholder="e.g., Commander Valerius"
               className="bg-slate-700 border-slate-600 text-white"
               required
+              disabled={isCreating}
             />
           </div>
 
           <div className="space-y-2">
             <Label className="text-slate-300">Government Type</Label>
             <Select
-              value={governmentType} // Use new state variable
-              onValueChange={(value) => setGovernmentType(value)} // Use new setter
+              value={governmentType}
+              onValueChange={(value) => setGovernmentType(value)}
+              disabled={isCreating}
             >
               <SelectTrigger className="bg-slate-700 border-slate-600 text-white">
                 <SelectValue />
@@ -116,32 +144,19 @@ export default function CreateNationModal({ open, onOpenChange, onNationCreated 
               </SelectContent>
             </Select>
           </div>
-
-          <div className="bg-slate-700/50 p-4 rounded-lg">
-            <h4 className="text-amber-400 font-medium mb-2">Starting Setup</h4>
-            <div className="grid grid-cols-2 gap-2 text-sm text-slate-300">
-              <div>• Initial Military</div>
-              <div>• Initial Resources</div>
-              <div>• Establish your first city after nation creation</div> {/* Updated to reflect "city-centric" logic */}
-              <div>• Other initial values set by game logic</div>
-            </div>
-          </div>
-
+          
           <div className="flex justify-end gap-3">
             <Button
-              type="button"
-              variant="outline"
-              onClick={() => onOpenChange(false)}
-              className="border-slate-600 text-slate-300"
-            >
-              Cancel
-            </Button>
-            <Button
               type="submit"
-              disabled={isCreating || !name || !leaderName} // Use new state variables for disabled condition
-              className="bg-amber-500 hover:bg-amber-600 text-slate-900"
+              disabled={isCreating || !name || !leaderName}
+              className="bg-amber-500 hover:bg-amber-600 text-slate-900 w-full"
             >
-              {isCreating ? "Creating..." : "Establish Nation"}
+              {isCreating ? (
+                <>
+                  <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                  {feedback || "Creating..."}
+                </>
+              ) : "Found Your Nation"}
             </Button>
           </div>
         </form>

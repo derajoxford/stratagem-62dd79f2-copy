@@ -21,6 +21,20 @@ export const City = base44.entities.City;
 
 export const BuyOrder = base44.entities.BuyOrder;
 
+export const AllianceApplication = base44.entities.AllianceApplication;
+
+export const AllianceInvitation = base44.entities.AllianceInvitation;
+
+export const Treaty = base44.entities.Treaty;
+
+export const AllianceTransaction = base44.entities.AllianceTransaction;
+
+export const BattleLog = base44.entities.BattleLog;
+
+export const CeasefireProposal = base44.entities.CeasefireProposal;
+
+export const MarketSnapshot = base44.entities.MarketSnapshot;
+
 
 
 // auth sdk:

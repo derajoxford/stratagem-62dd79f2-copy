@@ -1,3 +1,4 @@
+
 import React, { useState, useEffect } from "react";
 import { Nation } from "@/api/entities";
 import { City } from "@/api/entities";
@@ -45,6 +46,13 @@ export default function CitiesPage() {
       setError(error.message);
     }
     setIsLoading(false);
+  };
+
+  const handleCityClick = (cityId, cityName) => {
+    // Store city ID in localStorage before navigation
+    localStorage.setItem('selectedCityId', cityId);
+    localStorage.setItem('selectedCityName', cityName);
+    console.log(`Storing city ID ${cityId} in localStorage for ${cityName}`);
   };
 
   if (isLoading) {
@@ -120,47 +128,55 @@ export default function CitiesPage() {
           </Card>
         ) : (
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-            {cities.map((city) => (
-              <a key={city.id} href={`${createPageUrl("CityDetails")}?id=${city.id}`}>
-                <Card className="bg-slate-800/80 border-slate-700 backdrop-blur-sm hover:border-amber-500/50 transition-colors duration-300 h-full">
-                  <CardHeader>
-                    <div className="flex justify-between items-start">
-                      <CardTitle className="text-white text-xl">{city.name}</CardTitle>
-                      <Badge className="bg-purple-500/20 text-purple-400 border-purple-500/30">
-                        <MapPin className="w-3 h-3 mr-1" />
-                        {city.land_area || 0} Acres
-                      </Badge>
-                    </div>
-                  </CardHeader>
-                  <CardContent className="space-y-3">
-                    <div className="flex items-center justify-between text-sm">
-                      <div className="flex items-center gap-2 text-slate-400">
-                        <Users className="w-4 h-4" />
-                        <span>Population</span>
-                      </div>
-                      <span className="text-white font-medium">{(city.population || 0).toLocaleString()}</span>
-                    </div>
-                    <div className="flex items-center justify-between text-sm">
-                      <div className="flex items-center gap-2 text-slate-400">
-                        <TrendingUp className="w-4 h-4" />
-                        <span>Income</span>
-                      </div>
-                      <span className="text-green-400 font-medium">${(city.income_per_turn || 0).toLocaleString()}/turn</span>
-                    </div>
-                    <div className="flex items-center justify-between text-sm">
-                      <div className="flex items-center gap-2 text-slate-400">
-                        <Smile className="w-4 h-4" />
-                        <span>Happiness</span>
-                      </div>
-                      <span className="text-white font-medium">{city.happiness || 0}%</span>
-                    </div>
-                    <div className="text-xs text-slate-500 pt-3 mt-3 border-t border-slate-700">
-                      Click to manage city
-                    </div>
-                  </CardContent>
-                </Card>
-              </a>
-            ))}
+            {cities
+              .filter(city => city && city.id) // Defensive filter for cities with no ID
+              .map((city) => {
+                return (
+                  <Link 
+                    key={city.id} 
+                    to={createPageUrl("CityDetails")}
+                    onClick={() => handleCityClick(city.id, city.name)}
+                  >
+                    <Card className="bg-slate-800/80 border-slate-700 backdrop-blur-sm hover:border-amber-500/50 transition-colors duration-300 h-full">
+                      <CardHeader>
+                        <div className="flex justify-between items-start">
+                          <CardTitle className="text-white text-xl">{city.name}</CardTitle>
+                          <Badge className="bg-purple-500/20 text-purple-400 border-purple-500/30">
+                            <MapPin className="w-3 h-3 mr-1" />
+                            {city.land_area || 0} Acres
+                          </Badge>
+                        </div>
+                      </CardHeader>
+                      <CardContent className="space-y-3">
+                        <div className="flex items-center justify-between text-sm">
+                          <div className="flex items-center gap-2 text-slate-400">
+                            <Users className="w-4 h-4" />
+                            <span>Population</span>
+                          </div>
+                          <span className="text-white font-medium">{(city.population || 0).toLocaleString()}</span>
+                        </div>
+                        <div className="flex items-center justify-between text-sm">
+                          <div className="flex items-center gap-2 text-slate-400">
+                            <TrendingUp className="w-4 h-4" />
+                            <span>Income</span>
+                          </div>
+                          <span className="text-green-400 font-medium">${(city.income_per_turn || 0).toLocaleString()}/turn</span>
+                        </div>
+                        <div className="flex items-center justify-between text-sm">
+                          <div className="flex items-center gap-2 text-slate-400">
+                            <Smile className="w-4 h-4" />
+                            <span>Happiness</span>
+                          </div>
+                          <span className="text-white font-medium">{city.happiness || 0}%</span>
+                        </div>
+                        <div className="text-xs text-slate-500 pt-3 mt-3 border-t border-slate-700">
+                          Click to manage city
+                        </div>
+                      </CardContent>
+                    </Card>
+                  </Link>
+                );
+              })}
           </div>
         )}
       </div>

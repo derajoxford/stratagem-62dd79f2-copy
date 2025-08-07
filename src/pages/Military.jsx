@@ -1,175 +1,175 @@
 
-import React, { useState, useEffect } from "react";
-import { Nation, Military, GameConfig, User, Resource } from "@/api/entities";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Badge } from "@/components/ui/badge";
-import { 
-  Shield, 
-  Users, 
-  Truck, 
-  Plane, 
-  Ship, 
-  Bomb, 
-  Zap,
-  Plus,
-  TrendingUp,
-  AlertTriangle
-} from "lucide-react";
-
-import MilitaryUnits from "../components/military/MilitaryUnits";
-import TrainingCenter from "../components/military/TrainingCenter";
-import MilitaryStats from "../components/military/MilitaryStats";
+import React, { useState, useEffect, useCallback } from 'react';
+import { Nation, Military, Resource, City, GameConfig } from "@/api/entities";
+import { User } from "@/api/entities";
+import { Loader2, ShieldAlert } from 'lucide-react';
+import CreateNationModal from '../components/dashboard/CreateNationModal';
+import MilitaryUnits from '../components/military/MilitaryUnits';
+import TrainingCenter from '../components/military/TrainingCenter';
+import MilitaryStats from '../components/military/MilitaryStats';
 
 export default function MilitaryPage() {
-  const [nation, setNation] = useState(null);
-  const [military, setMilitary] = useState(null);
-  const [resources, setResources] = useState(null);
-  const [gameConfig, setGameConfig] = useState(null);
-  const [isLoading, setIsLoading] = useState(true);
+    const [nation, setNation] = useState(null);
+    const [military, setMilitary] = useState(null);
+    const [resources, setResources] = useState(null);
+    const [cities, setCities] = useState(null);
+    const [gameConfig, setGameConfig] = useState(null);
+    const [isLoading, setIsLoading] = useState(true);
+    const [showCreateNationModal, setShowCreateNationModal] = useState(false);
 
-  useEffect(() => {
-    loadMilitaryData();
-  }, []);
+    const loadData = useCallback(async () => {
+        setIsLoading(true);
+        try {
+            const user = await User.me();
+            const nations = await Nation.filter({ created_by: user.email });
 
-  const loadMilitaryData = async () => {
-    try {
-      const user = await User.me();
-      const nations = await Nation.filter({ created_by: user.email });
-      
-      if (nations.length > 0) {
-        const userNation = nations[0];
-        setNation(userNation);
+            if (nations.length > 0) {
+                const myNation = nations[0];
+                setNation(myNation);
 
-        const [militaryData, resourceData, configData] = await Promise.all([
-          Military.filter({ nation_id: userNation.id }),
-          Resource.filter({ nation_id: userNation.id }),
-          GameConfig.list()
-        ]);
+                const [militaryData, resourcesData, citiesData, configData] = await Promise.all([
+                    Military.filter({ nation_id: myNation.id }),
+                    Resource.filter({ nation_id: myNation.id }),
+                    City.filter({ nation_id: myNation.id }),
+                    GameConfig.list()
+                ]);
 
-        setMilitary(militaryData[0] || null);
-        setResources(resourceData[0] || null);
-        setGameConfig(configData[0] || null);
-      }
-    } catch (error) {
-      console.error("Error loading military data:", error);
-    }
-    setIsLoading(false);
-  };
+                if (militaryData.length === 0) {
+                    const newMilitary = await Military.create({ nation_id: myNation.id });
+                    setMilitary(newMilitary);
+                } else {
+                    setMilitary(militaryData[0]);
+                }
 
-  if (isLoading) {
-    return (
-      <div className="p-8">
-        <div className="max-w-7xl mx-auto">
-          <div className="animate-pulse space-y-6">
-            <div className="h-8 bg-slate-700 rounded w-64"></div>
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-              {Array(3).fill(0).map((_, i) => (
-                <div key={i} className="h-48 bg-slate-700 rounded"></div>
-              ))}
-            </div>
-          </div>
-        </div>
-      </div>
-    );
-  }
+                setResources(resourcesData[0]);
+                setCities(citiesData);
+                setGameConfig(configData[0]);
 
-  if (!nation) {
-    return (
-      <div className="p-8">
-        <div className="max-w-4xl mx-auto text-center">
-          <Shield className="w-16 h-16 text-red-400 mx-auto mb-4" />
-          <h1 className="text-3xl font-bold text-white mb-4">No Nation Found</h1>
-          <p className="text-slate-400">Please create a nation first to access military features.</p>
-        </div>
-      </div>
-    );
-  }
+            } else {
+                setShowCreateNationModal(true);
+            }
+        } catch (error) {
+            console.error("Failed to load military data:", error);
+        } finally {
+            setIsLoading(false);
+        }
+    }, []);
 
-  const calculateMilitaryStrength = () => {
-    if (!military) return 0;
-    return (
-      (military.soldiers * 1) +
-      (military.tanks * 10) +
-      (military.aircraft * 15) +
-      (military.warships * 20) +
-      (military.conventional_bombs * 25) +
-      (military.nuclear_weapons * 100)
-    ) * (military.training_level / 10 + 0.9);
-  };
+    useEffect(() => {
+        loadData();
+    }, [loadData]);
 
-  return (
-    <div className="p-6 md:p-8">
-      <div className="max-w-7xl mx-auto">
-        <div className="flex flex-col md:flex-row justify-between items-start md:items-center mb-8 gap-4">
-          <div>
-            <h1 className="text-3xl md:text-4xl font-bold text-white mb-2">
-              Military Command
-            </h1>
-            <p className="text-slate-400 text-lg">
-              {nation.name} Armed Forces
-            </p>
-          </div>
-          <div className="flex gap-3">
-            <Badge className="bg-red-500/20 text-red-400 border-red-500/30">
-              Strength: {Math.floor(calculateMilitaryStrength())}
-            </Badge>
-            {military && (
-              <Badge className="bg-blue-500/20 text-blue-400 border-blue-500/30">
-                Training Lv. {military.training_level}
-              </Badge>
-            )}
-          </div>
-        </div>
-
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-          <div className="lg:col-span-2 space-y-6">
-            <MilitaryUnits 
-              nation={nation}
-              military={military}
-              resources={resources}
-              gameConfig={gameConfig}
-              onUpdate={loadMilitaryData}
-            />
-          </div>
-          
-          <div className="space-y-6">
-            <MilitaryStats military={military} />
-            <TrainingCenter 
-              nation={nation}
-              military={military}
-              onUpdate={loadMilitaryData}
-            />
-            
-            <Card className="bg-slate-800/80 border-slate-700 backdrop-blur-sm">
-              <CardHeader>
-                <div className="flex items-center gap-2">
-                  <AlertTriangle className="w-5 h-5 text-amber-400" />
-                  <CardTitle className="text-white">Military Alerts</CardTitle>
+    if (isLoading) {
+        return (
+            <div className="min-h-screen bg-gradient-to-br from-slate-900 via-slate-800 to-slate-900 flex justify-center items-center">
+                <div className="text-center space-y-4">
+                    <Loader2 className="w-16 h-16 text-amber-400 animate-spin mx-auto" />
+                    <div className="space-y-2">
+                        <h3 className="text-xl font-bold text-white">Loading Military Command</h3>
+                        <p className="text-slate-400">Establishing secure connection...</p>
+                    </div>
                 </div>
-              </CardHeader>
-              <CardContent className="space-y-3">
-                {!military && (
-                  <div className="p-3 bg-red-500/20 border border-red-500/30 rounded-lg">
-                    <p className="text-red-400 text-sm">No military forces deployed</p>
-                  </div>
-                )}
-                {military && calculateMilitaryStrength() < 1000 && (
-                  <div className="p-3 bg-yellow-500/20 border border-yellow-500/30 rounded-lg">
-                    <p className="text-yellow-400 text-sm">Military strength below recommended levels</p>
-                  </div>
-                )}
-                {military && military.training_level < 3 && (
-                  <div className="p-3 bg-blue-500/20 border border-blue-500/30 rounded-lg">
-                    <p className="text-blue-400 text-sm">Consider investing in military training</p>
-                  </div>
-                )}
-              </CardContent>
-            </Card>
-          </div>
+            </div>
+        );
+    }
+
+    if (showCreateNationModal) {
+        return <CreateNationModal onNationCreated={loadData} />;
+    }
+
+    if (!nation) {
+        return (
+            <div className="min-h-screen bg-gradient-to-br from-slate-900 via-slate-800 to-slate-900 flex flex-col justify-center items-center text-center p-8">
+                <div className="max-w-md space-y-6">
+                    <ShieldAlert className="w-24 h-24 text-red-500 mx-auto opacity-80" />
+                    <div className="space-y-3">
+                        <h1 className="text-3xl font-bold text-white">Access Denied</h1>
+                        <p className="text-slate-400 text-lg leading-relaxed">
+                            You must establish a nation before accessing the military command center.
+                        </p>
+                    </div>
+                    <div className="w-full h-1 bg-gradient-to-r from-red-500 via-amber-500 to-red-500 rounded-full opacity-50"></div>
+                </div>
+            </div>
+        );
+    }
+
+    return (
+        <div className="min-h-screen bg-gradient-to-br from-slate-900 via-slate-800 to-slate-900">
+            {/* Enhanced Header Section */}
+            <div className="relative overflow-hidden bg-gradient-to-r from-slate-800 via-slate-700 to-slate-800 border-b border-slate-600">
+                <div className="absolute inset-0 bg-military-pattern opacity-5"></div>
+                <div className="relative p-6 md:p-8">
+                    <div className="max-w-7xl mx-auto">
+                        <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-6">
+                            <div className="space-y-3">
+                                <div className="flex items-center gap-3">
+                                    <div className="relative">
+                                        <div className="w-16 h-16 bg-gradient-to-br from-red-500 to-red-700 rounded-xl flex items-center justify-center shadow-lg">
+                                            <ShieldAlert className="w-8 h-8 text-white" />
+                                        </div>
+                                        <div className="absolute -bottom-1 -right-1 w-6 h-6 bg-amber-500 rounded-full flex items-center justify-center">
+                                            <span className="text-xs font-bold text-slate-900">⚡</span>
+                                        </div>
+                                    </div>
+                                    <div>
+                                        <h1 className="text-3xl md:text-4xl font-bold text-white tracking-tight">
+                                            Military Command
+                                        </h1>
+                                        <p className="text-lg text-slate-300">
+                                            {nation.name} Defense Ministry
+                                        </p>
+                                    </div>
+                                </div>
+                            </div>
+                            
+                            <div className="flex flex-wrap gap-4">
+                                <div className="bg-slate-800/80 backdrop-blur-sm rounded-lg px-4 py-3 border border-slate-600">
+                                    <div className="text-sm text-slate-400">Defense Budget</div>
+                                    <div className="text-xl font-bold text-green-400">
+                                        ${nation.treasury?.toLocaleString()}
+                                    </div>
+                                </div>
+                                <div className="bg-slate-800/80 backdrop-blur-sm rounded-lg px-4 py-3 border border-slate-600">
+                                    <div className="text-sm text-slate-400">Military Strength</div>
+                                    <div className="text-xl font-bold text-red-400">
+                                        {nation.military_strength?.toLocaleString()}
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            {/* Main Content */}
+            <div className="p-6 md:p-8">
+                <div className="max-w-7xl mx-auto">
+                    <div className="grid grid-cols-1 xl:grid-cols-4 gap-8">
+                        {/* Left Column - Primary Actions */}
+                        <div className="xl:col-span-3 space-y-8">
+                            <MilitaryUnits
+                                nation={nation}
+                                military={military}
+                                resources={resources}
+                                cities={cities}
+                                gameConfig={gameConfig}
+                                onUpdate={loadData}
+                            />
+                        </div>
+                        
+                        {/* Right Column - Status & Management */}
+                        <div className="xl:col-span-1 space-y-6">
+                            <MilitaryStats military={military} />
+                            <TrainingCenter 
+                                nation={nation} 
+                                military={military} 
+                                onUpdate={loadData} 
+                            />
+                        </div>
+                    </div>
+                </div>
+            </div>
         </div>
-      </div>
-    </div>
-  );
+    );
 }

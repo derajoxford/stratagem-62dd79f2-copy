@@ -20,10 +20,11 @@ const resourceTypes = [
   { value: 'bauxite', 'label': 'Bauxite' },
   { value: 'copper', label: 'Copper' },
   { value: 'diamonds', label: 'Diamonds' },
-  { value: 'wood', label: 'Wood' }
+  { value: 'wood', label: 'Wood' },
+  { value: 'ammo', label: 'Ammo' }
 ];
 
-export default function CreateBuyOrder({ nation, onUpdate }) {
+export default function CreateBuyOrder({ myNation, onUpdate }) {
   const [orderData, setOrderData] = useState({
     resource_type: '',
     quantity: '',
@@ -31,11 +32,28 @@ export default function CreateBuyOrder({ nation, onUpdate }) {
   });
   const [isCreating, setIsCreating] = useState(false);
 
+  // Guard clause to prevent rendering if nation data is not available
+  if (!myNation) {
+    return (
+        <Card className="bg-slate-800/80 border-slate-700 backdrop-blur-sm max-w-2xl mx-auto">
+            <CardHeader>
+                <CardTitle className="text-white flex items-center gap-2">
+                    <ShoppingCart className="w-6 h-6 text-blue-400" />
+                    Create Buy Order
+                </CardTitle>
+            </CardHeader>
+            <CardContent>
+                <p className="text-slate-400">Loading nation data...</p>
+            </CardContent>
+        </Card>
+    );
+  }
+
   const totalBudget = (parseFloat(orderData.quantity) || 0) * (parseFloat(orderData.max_price_per_unit) || 0);
   const canCreateOrder = orderData.resource_type && 
                         parseFloat(orderData.quantity) > 0 && 
                         parseFloat(orderData.max_price_per_unit) > 0 &&
-                        totalBudget <= nation.treasury;
+                        totalBudget <= myNation.treasury;
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -49,7 +67,7 @@ export default function CreateBuyOrder({ nation, onUpdate }) {
 
       // Create the buy order
       await BuyOrder.create({
-        buyer_nation_id: nation.id,
+        buyer_nation_id: myNation.id,
         resource_type: orderData.resource_type,
         quantity: quantity,
         max_price_per_unit: maxPricePerUnit,
@@ -58,8 +76,8 @@ export default function CreateBuyOrder({ nation, onUpdate }) {
       });
 
       // Reserve funds from buyer's treasury
-      await Nation.update(nation.id, {
-        treasury: nation.treasury - budget
+      await Nation.update(myNation.id, {
+        treasury: myNation.treasury - budget
       });
 
       // Reset form
@@ -72,8 +90,9 @@ export default function CreateBuyOrder({ nation, onUpdate }) {
       onUpdate();
     } catch (error) {
       console.error("Error creating buy order:", error);
+    } finally {
+        setIsCreating(false);
     }
-    setIsCreating(false);
   };
 
   return (
@@ -139,20 +158,20 @@ export default function CreateBuyOrder({ nation, onUpdate }) {
                   <span className="text-slate-400">Total Budget Required:</span>
                   <div className="flex items-center gap-2">
                     <DollarSign className="w-5 h-5 text-amber-400" />
-                    <span className={`font-bold text-lg ${totalBudget <= nation.treasury ? 'text-green-400' : 'text-red-400'}`}>
+                    <span className={`font-bold text-lg ${totalBudget <= myNation.treasury ? 'text-green-400' : 'text-red-400'}`}>
                       ${totalBudget.toLocaleString()}
                     </span>
                   </div>
                 </div>
                 <div className="flex items-center justify-between text-sm">
                   <span className="text-slate-400">Available Treasury:</span>
-                  <span className="text-white">${nation.treasury.toLocaleString()}</span>
+                  <span className="text-white">${myNation.treasury.toLocaleString()}</span>
                 </div>
               </div>
 
-              {totalBudget > nation.treasury && (
+              {totalBudget > myNation.treasury && (
                 <p className="text-red-400 text-sm">
-                  Insufficient funds. You need ${(totalBudget - nation.treasury).toLocaleString()} more.
+                  Insufficient funds. You need ${(totalBudget - myNation.treasury).toLocaleString()} more.
                 </p>
               )}
             </div>

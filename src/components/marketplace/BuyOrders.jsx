@@ -1,17 +1,17 @@
 
-import React from "react";
+import React, { useState } from "react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { BuyOrder, Nation, Resource, MarketListing } from "@/api/entities";
-import { 
-  ShoppingCart, 
-  DollarSign, 
-  User, 
+import {
+  ShoppingCart,
+  DollarSign,
+  User,
   Package,
-  Fuel, 
-  Gem, 
-  Zap, 
+  Fuel,
+  Gem,
+  Zap,
   Mountain,
   Wheat,
   Coins,
@@ -37,8 +37,8 @@ const resourceIcons = {
   wood: Trees
 };
 
-export default function BuyOrders({ buyOrders, nation, resources, onUpdate }) {
-  const [isFulfilling, setIsFulfilling] = React.useState({});
+export default function BuyOrders({ buyOrders, myNation, allNations, onUpdate, resources, isBlockaded }) {
+  const [isLoading, setIsLoading] = React.useState(false); // Renamed from isFulfilling and made boolean
   const [nations, setNations] = React.useState({});
 
   React.useEffect(() => {
@@ -47,7 +47,7 @@ export default function BuyOrders({ buyOrders, nation, resources, onUpdate }) {
 
   const loadNationNames = async () => {
     const nationIds = [...new Set(buyOrders.map(o => o.buyer_nation_id))];
-    const nationsData = await Nation.list();
+    const nationsData = await Nation.list(); // Still fetch all nations for names
     const nationMap = {};
     nationsData.forEach(n => {
       nationMap[n.id] = n.name;
@@ -55,11 +55,11 @@ export default function BuyOrders({ buyOrders, nation, resources, onUpdate }) {
     setNations(nationMap);
   };
 
-  const handleFulfillOrder = async (order) => {
+  const handleSell = async (order) => { // Renamed from handleFulfillOrder
     const availableResource = resources?.[order.resource_type] || 0;
     if (availableResource < order.quantity) return;
 
-    setIsFulfilling({ ...isFulfilling, [order.id]: true });
+    setIsLoading(true); // Set loading true
 
     try {
       // Fetch buyer's nation and resources first to ensure they exist
@@ -71,7 +71,7 @@ export default function BuyOrders({ buyOrders, nation, resources, onUpdate }) {
         console.error("Buyer nation or resources not found. Cancelling buy order.");
         await BuyOrder.update(order.id, { status: 'cancelled' });
         onUpdate();
-        setIsFulfilling({ ...isFulfilling, [order.id]: false });
+        setIsLoading(false); // Set loading false on error/cancel
         return;
       }
 
@@ -87,13 +87,13 @@ export default function BuyOrders({ buyOrders, nation, resources, onUpdate }) {
         ...buyerResources,
         [order.resource_type]: (buyerResources?.[order.resource_type] || 0) + order.quantity
       };
-      
+
       await Promise.all([
         Resource.update(resources.id, updatedSellerResources),
         Resource.update(buyerResources.id, updatedBuyerResources),
-        Nation.update(nation.id, { treasury: nation.treasury + order.total_budget }),
-        Nation.update(order.buyer_nation_id, { 
-          treasury: buyerNation.treasury - order.total_budget 
+        Nation.update(myNation.id, { treasury: myNation.treasury + order.total_budget }), // Use myNation
+        Nation.update(order.buyer_nation_id, {
+          treasury: buyerNation.treasury - order.total_budget
         }),
         BuyOrder.update(order.id, { status: 'filled' })
       ]);
@@ -103,108 +103,100 @@ export default function BuyOrders({ buyOrders, nation, resources, onUpdate }) {
       console.error("Error fulfilling buy order:", error);
     }
 
-    setIsFulfilling({ ...isFulfilling, [order.id]: false });
+    setIsLoading(false); // Set loading false
   };
 
-  const filteredOrders = buyOrders.filter(o => o.buyer_nation_id !== nation.id);
-
-  if (filteredOrders.length === 0) {
-    return (
-      <Card className="bg-slate-800/80 border-slate-700 backdrop-blur-sm">
-        <CardContent className="text-center py-12">
-          <ShoppingCart className="w-16 h-16 text-slate-500 mx-auto mb-4" />
-          <h3 className="text-xl font-semibold text-white mb-2">No Buy Orders</h3>
-          <p className="text-slate-400">
-            No nations are currently looking to purchase resources.
-          </p>
-        </CardContent>
-      </Card>
-    );
-  }
+  const filteredOrders = buyOrders.filter(o => o.buyer_nation_id !== myNation.id); // Use myNation
 
   return (
-    <div className="space-y-6">
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-        {filteredOrders.map((order) => {
-          const ResourceIcon = resourceIcons[order.resource_type];
-          const availableResource = resources?.[order.resource_type] || 0;
-          const canFulfill = availableResource >= order.quantity;
-          const buyerName = nations[order.buyer_nation_id] || 'Unknown Nation';
+    <Card className="bg-slate-800/80 border-slate-700 backdrop-blur-sm">
+      <CardHeader>
+        <CardTitle className="text-white">Active Buy Orders</CardTitle>
+      </CardHeader>
+      <CardContent>
+        {filteredOrders.length > 0 ? (
+          <div className="space-y-2">
+            {filteredOrders.map((order) => {
+              const ResourceIcon = resourceIcons[order.resource_type];
+              const availableResource = resources?.[order.resource_type] || 0;
+              const canFulfill = availableResource >= order.quantity;
+              const buyerName = nations[order.buyer_nation_id] || 'Unknown Nation';
 
-          return (
-            <Card key={order.id} className="bg-slate-800/80 border-slate-700 backdrop-blur-sm">
-              <CardHeader>
-                <div className="flex items-center justify-between">
-                  <div className="flex items-center gap-2">
-                    {ResourceIcon && <ResourceIcon className="w-6 h-6 text-blue-400" />}
-                    <CardTitle className="text-white capitalize">
-                      {order.resource_type}
-                    </CardTitle>
+              return (
+                <div key={order.id} className="grid grid-cols-2 md:grid-cols-6 items-center p-4 border-b border-slate-700/50 hover:bg-slate-700/30 transition-colors last:border-b-0">
+                  {/* Resource Type & Icon */}
+                  <div className="flex items-center gap-2 col-span-2 md:col-span-1">
+                    {ResourceIcon && <ResourceIcon className="w-5 h-5 text-blue-400" />}
+                    <span className="text-white capitalize font-medium">{order.resource_type}</span>
                   </div>
-                  <Badge variant="outline" className="border-blue-500/30 text-blue-400">
-                    Wanted
-                  </Badge>
-                </div>
-              </CardHeader>
-              <CardContent className="space-y-4">
-                <div className="grid grid-cols-2 gap-4 text-sm">
-                  <div>
-                    <span className="text-slate-400">Quantity:</span>
-                    <div className="text-white font-medium">
-                      {order.quantity.toLocaleString()} units
-                    </div>
-                  </div>
-                  <div>
-                    <span className="text-slate-400">Max Per Unit:</span>
-                    <div className="text-green-400 font-medium">
-                      ${order.max_price_per_unit.toLocaleString()}
-                    </div>
-                  </div>
-                </div>
-                
-                <div className="flex items-center gap-2 text-sm">
-                  <User className="w-4 h-4 text-slate-500" />
-                  <span className="text-slate-400">Buyer:</span>
-                  <span className="text-white font-medium">{buyerName}</span>
-                </div>
 
-                <div className="flex items-center gap-2 text-sm">
-                  <Package className="w-4 h-4 text-slate-500" />
-                  <span className="text-slate-400">You have:</span>
-                  <span className={`font-medium ${canFulfill ? 'text-green-400' : 'text-red-400'}`}>
-                    {availableResource.toLocaleString()} units
-                  </span>
-                </div>
+                  {/* Quantity & Max Per Unit */}
+                  <div className="col-span-2 md:col-span-1 text-sm">
+                    <div className="text-slate-400">Qty: <span className="text-white font-medium">{order.quantity.toLocaleString()}</span></div>
+                    <div className="text-slate-400">Max Per Unit: <span className="text-green-400 font-medium">${order.max_price_per_unit.toLocaleString()}</span></div>
+                  </div>
 
-                <div className="p-3 bg-slate-900/50 rounded-lg">
-                  <div className="flex items-center justify-between">
-                    <span className="text-slate-400 text-sm">Total Payment:</span>
+                  {/* Buyer */}
+                  <div className="flex items-center gap-2 text-sm col-span-2 md:col-span-1">
+                    <User className="w-4 h-4 text-slate-500" />
+                    <span className="text-slate-400">Buyer:</span>
+                    <span className="text-white font-medium">{buyerName}</span>
+                  </div>
+
+                  {/* Your stock & Total Payment */}
+                  <div className="col-span-2 md:col-span-1 text-sm">
                     <div className="flex items-center gap-2">
-                      <DollarSign className="w-4 h-4 text-green-400" />
-                      <span className="text-green-400 font-bold">
-                        ${order.total_budget.toLocaleString()}
+                      <Package className="w-4 h-4 text-slate-500" />
+                      <span className="text-slate-400">You have:</span>
+                      <span className={`font-medium ${canFulfill ? 'text-green-400' : 'text-red-400'}`}>
+                        {availableResource.toLocaleString()} units
                       </span>
                     </div>
+                    <div className="flex items-center gap-2 mt-1">
+                      <DollarSign className="w-4 h-4 text-green-400" />
+                      <span className="text-slate-400">Total Payment:</span>
+                      <span className="text-green-400 font-bold">${order.total_budget.toLocaleString()}</span>
+                    </div>
+                  </div>
+
+                  {/* Status Badge */}
+                  <div className="col-span-2 md:col-span-1 flex justify-start md:justify-center mt-2 md:mt-0">
+                    <Badge variant="outline" className="border-blue-500/30 text-blue-400">
+                      Wanted
+                    </Badge>
+                  </div>
+
+                  {/* Button */}
+                  <div className="col-span-2 md:col-span-1 mt-4 md:mt-0 flex justify-end">
+                    <Button
+                      onClick={() => handleSell(order)}
+                      disabled={isLoading || !canFulfill || isBlockaded}
+                      className="w-full md:w-auto bg-blue-600 hover:bg-blue-700 disabled:opacity-50"
+                    >
+                      {isLoading ? "Selling..." : (
+                        canFulfill ? (
+                          <>
+                            <Package className="w-4 h-4 mr-2" />
+                            Sell
+                          </>
+                        ) : "Insufficient Resources"
+                      )}
+                    </Button>
                   </div>
                 </div>
-
-                <Button
-                  onClick={() => handleFulfillOrder(order)}
-                  disabled={!canFulfill || isFulfilling[order.id]}
-                  className="w-full bg-blue-600 hover:bg-blue-700 disabled:opacity-50"
-                >
-                  {isFulfilling[order.id] ? "Fulfilling..." : (
-                    <>
-                      <Package className="w-4 h-4 mr-2" />
-                      {canFulfill ? "Fulfill Order" : "Insufficient Resources"}
-                    </>
-                  )}
-                </Button>
-              </CardContent>
-            </Card>
-          );
-        })}
-      </div>
-    </div>
+              );
+            })}
+          </div>
+        ) : (
+          <div className="text-center py-12">
+            <ShoppingCart className="w-16 h-16 text-slate-500 mx-auto mb-4" />
+            <h3 className="text-xl font-semibold text-white mb-2">No Buy Orders</h3>
+            <p className="text-slate-400">
+              No nations are currently looking to purchase resources.
+            </p>
+          </div>
+        )}
+      </CardContent>
+    </Card>
   );
 }

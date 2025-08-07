@@ -1,12 +1,13 @@
+
 import React, { useState } from 'react';
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Nation } from "@/api/entities";
-import { Shield, Users, Coins, Swords, Globe, Target, AlertTriangle } from "lucide-react";
+import { Shield, Users, Coins, Swords, Globe, AlertTriangle } from "lucide-react";
 import DeclareWarModal from "./DeclareWarModal";
 
-export default function PeacetimeView({ myNation, myMilitary, allNations, gameConfig, onUpdate }) {
+export default function PeacetimeView({ myNation, myMilitary, allNations, allMilitaries, gameConfig, onUpdate }) {
     const [targetNation, setTargetNation] = useState(null);
     const [isModalOpen, setIsModalOpen] = useState(false);
 
@@ -22,12 +23,12 @@ export default function PeacetimeView({ myNation, myMilitary, allNations, gameCo
     const calculateMilitaryStrength = (military) => {
         if (!military) return 0;
         return (
-            (military.soldiers * 1) +
-            (military.tanks * 10) +
-            (military.aircraft * 15) +
-            (military.warships * 20) +
-            (military.conventional_bombs * 25) +
-            (military.nuclear_weapons * 100)
+            ((military.soldiers || 0) * 1) +
+            ((military.tanks || 0) * 10) +
+            ((military.aircraft || 0) * 15) +
+            ((military.warships || 0) * 20) +
+            ((military.conventional_bombs || 0) * 25) +
+            ((military.nuclear_weapons || 0) * 100)
         );
     };
 
@@ -36,7 +37,7 @@ export default function PeacetimeView({ myNation, myMilitary, allNations, gameCo
     return (
         <div className="space-y-6">
             {/* War Readiness Status */}
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-6">
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-6">
                 <Card className="bg-slate-800/80 border-slate-700 backdrop-blur-sm">
                     <CardContent className="p-4">
                         <div className="flex items-center justify-between">
@@ -57,18 +58,6 @@ export default function PeacetimeView({ myNation, myMilitary, allNations, gameCo
                                 <p className="text-2xl font-bold text-green-400">${myNation.treasury.toLocaleString()}</p>
                             </div>
                             <Coins className="w-8 h-8 text-green-400" />
-                        </div>
-                    </CardContent>
-                </Card>
-                
-                <Card className="bg-slate-800/80 border-slate-700 backdrop-blur-sm">
-                    <CardContent className="p-4">
-                        <div className="flex items-center justify-between">
-                            <div>
-                                <p className="text-slate-400 text-sm">Action Points</p>
-                                <p className="text-2xl font-bold text-amber-400">{myNation.action_points || 0}</p>
-                            </div>
-                            <Target className="w-8 h-8 text-amber-400" />
                         </div>
                     </CardContent>
                 </Card>
@@ -103,52 +92,58 @@ export default function PeacetimeView({ myNation, myMilitary, allNations, gameCo
                 <CardContent>
                     <div className="space-y-4">
                         {potentialTargets.length > 0 ? (
-                            potentialTargets.map(nation => (
-                                <div key={nation.id} className="flex items-center justify-between p-4 bg-slate-700/50 rounded-lg hover:bg-slate-700/70 transition-colors">
-                                    <div className="flex-1">
-                                        <div className="flex items-center gap-3 mb-2">
-                                            <h3 className="text-lg font-bold text-white">{nation.name}</h3>
-                                            <Badge variant="outline" className="border-slate-500 text-slate-300">
-                                                {nation.government_type}
-                                            </Badge>
+                            potentialTargets.map(nation => {
+                                // Find opponent military from prop to calculate accurate strength
+                                const opponentMilitary = allMilitaries.find(m => m.nation_id === nation.id);
+                                const opponentMilitaryStrength = calculateMilitaryStrength(opponentMilitary);
+
+                                return (
+                                    <div key={nation.id} className="flex items-center justify-between p-4 bg-slate-700/50 rounded-lg hover:bg-slate-700/70 transition-colors">
+                                        <div className="flex-1">
+                                            <div className="flex items-center gap-3 mb-2">
+                                                <h3 className="text-lg font-bold text-white">{nation.name}</h3>
+                                                <Badge variant="outline" className="border-slate-500 text-slate-300">
+                                                    {nation.government_type}
+                                                </Badge>
+                                            </div>
+                                            <p className="text-sm text-slate-400 mb-2">
+                                                Leader: {nation.leader_name}
+                                            </p>
+                                            <div className="flex items-center gap-4 text-sm">
+                                                <div className="flex items-center gap-1">
+                                                    <Users className="w-4 h-4 text-blue-400" />
+                                                    <span className="text-slate-300">
+                                                        {nation.population.toLocaleString()} citizens
+                                                    </span>
+                                                </div>
+                                                <div className="flex items-center gap-1">
+                                                    <Coins className="w-4 h-4 text-green-400" />
+                                                    <span className="text-slate-300">
+                                                        ${nation.treasury.toLocaleString()}
+                                                    </span>
+                                                </div>
+                                                <div className="flex items-center gap-1">
+                                                    <Shield className="w-4 h-4 text-red-400" />
+                                                    <span className="text-slate-300">
+                                                        {opponentMilitaryStrength.toLocaleString()} strength
+                                                    </span>
+                                                </div>
+                                            </div>
                                         </div>
-                                        <p className="text-sm text-slate-400 mb-2">
-                                            Leader: {nation.leader_name}
-                                        </p>
-                                        <div className="flex items-center gap-4 text-sm">
-                                            <div className="flex items-center gap-1">
-                                                <Users className="w-4 h-4 text-blue-400" />
-                                                <span className="text-slate-300">
-                                                    {nation.population.toLocaleString()} citizens
-                                                </span>
-                                            </div>
-                                            <div className="flex items-center gap-1">
-                                                <Coins className="w-4 h-4 text-green-400" />
-                                                <span className="text-slate-300">
-                                                    ${nation.treasury.toLocaleString()}
-                                                </span>
-                                            </div>
-                                            <div className="flex items-center gap-1">
-                                                <Shield className="w-4 h-4 text-red-400" />
-                                                <span className="text-slate-300">
-                                                    {nation.military_strength.toLocaleString()} strength
-                                                </span>
-                                            </div>
+                                        <div className="flex items-center gap-3">
+                                            <Button 
+                                                variant="destructive" 
+                                                onClick={() => handleDeclareWarClick(nation)}
+                                                disabled={!canAffordWar}
+                                                className="bg-red-600 hover:bg-red-700 disabled:opacity-50"
+                                            >
+                                                <Swords className="w-4 h-4 mr-2" />
+                                                Declare War
+                                            </Button>
                                         </div>
                                     </div>
-                                    <div className="flex items-center gap-3">
-                                        <Button 
-                                            variant="destructive" 
-                                            onClick={() => handleDeclareWarClick(nation)}
-                                            disabled={!canAffordWar}
-                                            className="bg-red-600 hover:bg-red-700 disabled:opacity-50"
-                                        >
-                                            <Swords className="w-4 h-4 mr-2" />
-                                            Declare War
-                                        </Button>
-                                    </div>
-                                </div>
-                            ))
+                                );
+                            })
                         ) : (
                             <div className="text-center py-8">
                                 <Shield className="w-12 h-12 text-slate-500 mx-auto mb-4" />

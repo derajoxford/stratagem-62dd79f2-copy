@@ -1,3 +1,4 @@
+
 import React from "react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -15,9 +16,14 @@ export default function CityStats({ city }) {
   const totalBuildings = Object.values(city.infrastructure || {}).reduce((sum, count) => sum + count, 0);
   const availableSlots = Math.floor((city.infrastructure_slots || 0) / 50) - totalBuildings;
   
-  const powerCapacity = city.power_capacity || 0;
-  const powerConsumption = city.infrastructure_slots || 0;
-  const hasPowerDeficit = powerCapacity < powerConsumption;
+  // Calculate total power generation (this will be updated in gameTick to reflect actual fueled capacity)
+  const coalPlants = city.infrastructure?.coal_power_plants || 0;
+  const nuclearPlants = city.infrastructure?.nuclear_power_plants || 0;
+  const totalPowerCapacity = (coalPlants * 1000) + (nuclearPlants * 2000); // Default values, actual will come from gameConfig
+  
+  // Power demand is simply the total infrastructure slots
+  const powerDemand = city.infrastructure_slots || 0;
+  const hasPowerDeficit = totalPowerCapacity < powerDemand;
 
   return (
     <Card className="bg-slate-800/80 border-slate-700 backdrop-blur-sm">
@@ -64,6 +70,9 @@ export default function CityStats({ city }) {
             ) : (
               <span className="text-green-400">Online</span>
             )}
+          </div>
+          <div className="flex justify-between items-center text-xs">
+            <span className="text-slate-500">Power: {totalPowerCapacity.toLocaleString()} / {powerDemand.toLocaleString()}</span>
           </div>
           <div className="flex justify-between items-center">
             <span className="text-slate-400">Happiness</span>

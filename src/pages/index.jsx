@@ -20,6 +20,10 @@ import Cities from "./Cities";
 
 import CityDetails from "./CityDetails";
 
+import AllianceTransfers from "./AllianceTransfers";
+
+import DiplomaticWeb from "./DiplomaticWeb";
+
 import { BrowserRouter as Router, Route, Routes, useLocation } from 'react-router-dom';
 
 const PAGES = {
@@ -43,6 +47,10 @@ const PAGES = {
     Cities: Cities,
     
     CityDetails: CityDetails,
+    
+    AllianceTransfers: AllianceTransfers,
+    
+    DiplomaticWeb: DiplomaticWeb,
     
 }
 
@@ -90,6 +98,10 @@ function PagesContent() {
                 <Route path="/Cities" element={<Cities />} />
                 
                 <Route path="/CityDetails" element={<CityDetails />} />
+                
+                <Route path="/AllianceTransfers" element={<AllianceTransfers />} />
+                
+                <Route path="/DiplomaticWeb" element={<DiplomaticWeb />} />
                 
             </Routes>
         </Layout>
