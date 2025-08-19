@@ -10,7 +10,7 @@ import MyTransactions from '../components/marketplace/MyTransactions';
 import MarketTicker from '../components/marketplace/MarketTicker';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import MarketTrendChart from "../components/marketplace/MarketTrendChart";
+import MarketTrendChart from "../components/marketplace/MarketTrendChart"; // This component is removed in the new layout
 
 export default function MarketplacePage() {
     const [myNation, setMyNation] = useState(null);
@@ -64,7 +64,13 @@ export default function MarketplacePage() {
     };
 
     useEffect(() => {
-        loadData();
+        // Stagger initial load to prevent API rate limiting
+        const randomDelay = Math.random() * 400 + 150; // Random delay between 150-550ms
+        const timer = setTimeout(() => {
+            loadData();
+        }, randomDelay);
+
+        return () => clearTimeout(timer);
     }, []);
 
     const calculateMarketStats = () => {
@@ -101,7 +107,8 @@ export default function MarketplacePage() {
     if (isLoading) {
         return (
             <div className="p-8 flex justify-center items-center h-full">
-                <Loader2 className="w-12 h-12 text-amber-400 animate-spin" />
+                <Loader2 className="w-8 h-8 text-amber-400 animate-spin" />
+                <span className="ml-2 text-slate-400">Loading marketplace...</span>
             </div>
         );
     }
@@ -115,93 +122,110 @@ export default function MarketplacePage() {
         );
     }
 
-    const BlockadeBanner = () => (
-        <Card className="mb-6 bg-red-900/50 border-red-500/50">
-            <CardContent className="p-4 flex items-center gap-4">
-                <ShieldBan className="w-10 h-10 text-red-300 flex-shrink-0" />
-                <div>
-                    <h3 className="text-xl font-bold text-red-300">Naval Blockade Active</h3>
-                    <p className="text-red-200">Your nation is under a naval blockade. All trading activities on the Global Marketplace are suspended until the blockade is lifted.</p>
-                </div>
-            </CardContent>
-        </Card>
-    );
-
     return (
-        <div className="p-6 space-y-8 max-w-7xl mx-auto">
-            <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4 mb-4">
-                <div>
-                    <h1 className="text-4xl font-bold text-white mb-2">Global Marketplace</h1>
-                    <p className="text-xl text-slate-400">Trade resources with other nations across the world</p>
+        <div className="p-6 space-y-6">
+            <div className="max-w-7xl mx-auto">
+                <div className="flex items-center justify-between mb-6">
+                    <div>
+                        <h1 className="text-3xl font-bold text-white">Global Marketplace</h1>
+                        <p className="text-slate-400">Trade resources with nations across the world</p>
+                    </div>
+                    <div className="flex items-center gap-4">
+                        {myNation && (
+                            <div className="flex items-center gap-3 bg-slate-800/50 px-4 py-2 rounded-lg">
+                                <DollarSign className="w-5 h-5 text-amber-400" />
+                                <span className="text-white font-medium">
+                                    Treasury: ${myNation.treasury?.toLocaleString() || 0}
+                                </span>
+                            </div>
+                        )}
+                        <MarketTicker 
+                            averagePrices={marketStats.averagePrices}
+                            totalMarketValue={marketStats.totalMarketValue}
+                            totalListings={marketStats.totalListings}
+                            marketHistory={marketHistory}
+                            tickerSpeed={gameConfig?.market_ticker_speed_seconds || 30}
+                        />
+                    </div>
                 </div>
-                {myNation && (
-                    <div className="flex items-center gap-3 bg-slate-800/50 px-4 py-2 rounded-lg">
-                        <DollarSign className="w-5 h-5 text-amber-400" />
-                        <span className="text-white font-medium">
-                            Treasury: ${myNation.treasury?.toLocaleString() || 0}
-                        </span>
+
+                {/* NEW: Naval Blockade Warning Banner */}
+                {myNation?.is_blockaded && (
+                    <div className="mb-6 p-4 bg-red-900/30 border-2 border-red-500 rounded-lg">
+                        <div className="flex items-center gap-3">
+                            <ShieldBan className="w-8 h-8 text-red-400 animate-pulse" />
+                            <div>
+                                <h3 className="text-xl font-bold text-red-300">Naval Blockade Active</h3>
+                                <p className="text-red-200">
+                                    Your nation is under naval blockade and cannot participate in marketplace activities. 
+                                    Achieve a Naval Victory to break free, or wait for your blockading enemy to lose their naval fleet.
+                                </p>
+                            </div>
+                        </div>
                     </div>
                 )}
+
+                <Tabs value={activeTab} onValueChange={setActiveTab} className="w-full">
+                    <TabsList className="grid w-full grid-cols-3">
+                        <TabsTrigger value="listings">Sell Orders</TabsTrigger>
+                        <TabsTrigger value="orders">Buy Orders</TabsTrigger>
+                        <TabsTrigger value="my-transactions">My Transactions</TabsTrigger>
+                    </TabsList>
+                    
+                    <TabsContent value="listings" className="mt-6">
+                        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+                            <div className="lg:col-span-2">
+                                <MarketListings 
+                                    listings={listings} 
+                                    myNation={myNation} 
+                                    allNations={allNations} 
+                                    onBuy={loadData}
+                                    isBlocked={myNation.is_blockaded}
+                                />
+                            </div>
+                            <div>
+                                <CreateListing 
+                                    nation={myNation} 
+                                    resources={resources} 
+                                    onUpdate={loadData}
+                                    isBlockaded={myNation.is_blockaded}
+                                />
+                            </div>
+                        </div>
+                    </TabsContent>
+
+                    <TabsContent value="orders" className="mt-6">
+                        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+                            <div className="lg:col-span-2">
+                                <BuyOrders 
+                                    buyOrders={buyOrders} 
+                                    myNation={myNation} 
+                                    allNations={allNations} 
+                                    onUpdate={loadData}
+                                    resources={resources}
+                                    isBlockaded={myNation.is_blockaded}
+                                />
+                            </div>
+                            <div>
+                                <CreateBuyOrder 
+                                    myNation={myNation} 
+                                    onUpdate={loadData}
+                                    isBlockaded={myNation.is_blockaded}
+                                />
+                            </div>
+                        </div>
+                    </TabsContent>
+
+                    <TabsContent value="my-transactions">
+                        <MyTransactions 
+                            nation={myNation}
+                            listings={listings.filter(l => l.seller_nation_id === myNation.id)}
+                            buyOrders={buyOrders.filter(o => o.buyer_nation_id === myNation.id)}
+                            onUpdate={loadData}
+                        />
+                    </TabsContent>
+                </Tabs>
             </div>
-
-            {myNation.is_blockaded && <BlockadeBanner />}
-
-            <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-                <MarketTrendChart marketHistory={marketHistory} />
-                <div className="space-y-4">
-                    <MarketTicker 
-                        averagePrices={marketStats.averagePrices}
-                        totalMarketValue={marketStats.totalMarketValue}
-                        totalListings={marketStats.totalListings}
-                        marketHistory={marketHistory}
-                        tickerSpeed={gameConfig?.market_ticker_speed_seconds || 30}
-                    />
-                </div>
-            </div>
-
-            <Tabs value={activeTab} onValueChange={setActiveTab} className="w-full">
-                <TabsList className="grid w-full grid-cols-3 md:grid-cols-5 mb-6">
-                    <TabsTrigger value="listings">Sell Orders</TabsTrigger>
-                    <TabsTrigger value="buy-orders">Buy Orders</TabsTrigger>
-                    <TabsTrigger value="my-transactions">My Transactions</TabsTrigger>
-                    <TabsTrigger value="create-listing" disabled={myNation.is_blockaded}>Create Sell Order</TabsTrigger>
-                    <TabsTrigger value="create-buy-order" disabled={myNation.is_blockaded}>Create Buy Order</TabsTrigger>
-                </TabsList>
-                
-                <TabsContent value="listings">
-                    <MarketListings 
-                        listings={listings} 
-                        myNation={myNation} 
-                        allNations={allNations} 
-                        onUpdate={loadData}
-                        isBlockaded={myNation.is_blockaded}
-                    />
-                </TabsContent>
-                <TabsContent value="buy-orders">
-                    <BuyOrders 
-                        buyOrders={buyOrders} 
-                        myNation={myNation} 
-                        allNations={allNations} 
-                        onUpdate={loadData}
-                        resources={resources}
-                        isBlockaded={myNation.is_blockaded}
-                    />
-                </TabsContent>
-                <TabsContent value="my-transactions">
-                    <MyTransactions 
-                        nation={myNation}
-                        listings={listings.filter(l => l.seller_nation_id === myNation.id)}
-                        buyOrders={buyOrders.filter(o => o.buyer_nation_id === myNation.id)}
-                        onUpdate={loadData}
-                    />
-                </TabsContent>
-                <TabsContent value="create-listing">
-                    <CreateListing nation={myNation} resources={resources} onUpdate={loadData} />
-                </TabsContent>
-                <TabsContent value="create-buy-order">
-                    <CreateBuyOrder myNation={myNation} onUpdate={loadData} />
-                </TabsContent>
-            </Tabs>
         </div>
     );
 }

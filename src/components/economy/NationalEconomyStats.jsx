@@ -1,65 +1,62 @@
-import React from 'react';
-import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
-import { Coins, TrendingUp, TrendingDown, Landmark, Globe } from "lucide-react";
+import React, { useMemo } from 'react';
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { Banknote, TrendingUp, Sun, Users, Landmark, BarChart3, Globe } from 'lucide-react';
 
-export default function NationalEconomyStats({ nation, totalIncome, cities }) {
-    if (!nation) return null;
+const StatCard = ({ title, value, icon, description }) => (
+    <Card className="bg-slate-800/80 border-slate-700 backdrop-blur-sm">
+        <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
+            <CardTitle className="text-sm font-medium text-slate-400">{title}</CardTitle>
+            {icon}
+        </CardHeader>
+        <CardContent>
+            <div className="text-2xl font-bold text-white">{value}</div>
+            {description && <p className="text-xs text-slate-500">{description}</p>}
+        </CardContent>
+    </Card>
+);
 
-    // In the future, expenses can be calculated (e.g., unit upkeep)
-    const totalExpenses = 0; 
-    const netIncome = totalIncome - totalExpenses;
-
-    const gdp = cities.reduce((sum, city) => sum + (city.income_per_turn || 0), 0) * 12; // Example simplified GDP
+export default function NationalEconomyStats({ nation, totalIncome, netDailyIncome, cities }) {
+    const { population, gdp } = useMemo(() => {
+        const totalPop = cities.reduce((sum, city) => sum + (city.population || 0), 0);
+        // Simplified GDP calculation: Can be expanded later
+        const calculatedGdp = totalIncome * (nation.population || totalPop) * 0.1;
+        return { population: totalPop, gdp: calculatedGdp };
+    }, [cities, totalIncome, nation]);
 
     return (
-        <Card className="bg-slate-800/80 border-slate-700 backdrop-blur-sm">
+        <Card className="bg-slate-900/50 border-slate-700/50">
             <CardHeader>
                 <CardTitle className="text-white flex items-center gap-2">
-                    <Landmark className="w-6 h-6 text-green-400" />
-                    National Treasury
+                    <Globe className="w-5 h-5 text-blue-400"/>
+                    National Economic Overview
                 </CardTitle>
-                <CardDescription>
-                    Your nation's primary financial indicators.
-                </CardDescription>
             </CardHeader>
-            <CardContent className="space-y-4">
-                <div className="text-center p-4 bg-slate-900/50 rounded-lg">
-                    <div className="text-sm text-amber-400 uppercase tracking-wider">Treasury Balance</div>
-                    <div className="text-4xl font-bold text-white">${(nation.treasury || 0).toLocaleString()}</div>
-                </div>
-                
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-center">
-                    <div className="p-3 bg-slate-700/50 rounded-lg">
-                        <div className="flex items-center justify-center gap-2 text-green-400">
-                            <TrendingUp className="w-4 h-4" />
-                            <span className="text-xs uppercase">Income</span>
-                        </div>
-                        <span className="text-white font-medium">+${(totalIncome || 0).toLocaleString()}</span>
-                    </div>
-                    <div className="p-3 bg-slate-700/50 rounded-lg">
-                        <div className="flex items-center justify-center gap-2 text-red-400">
-                            <TrendingDown className="w-4 h-4" />
-                            <span className="text-xs uppercase">Expenses</span>
-                        </div>
-                        <span className="text-white font-medium">-${(totalExpenses || 0).toLocaleString()}</span>
-                    </div>
-                    <div className="p-3 bg-slate-700/50 rounded-lg">
-                         <div className="flex items-center justify-center gap-2 text-blue-400">
-                            <Coins className="w-4 h-4" />
-                            <span className="text-xs uppercase">Net/Turn</span>
-                        </div>
-                        <span className={`font-medium ${netIncome >= 0 ? 'text-green-400' : 'text-red-400'}`}>
-                           ${netIncome.toLocaleString()}
-                        </span>
-                    </div>
-                </div>
-
-                <div className="flex justify-between items-center p-3 bg-slate-700/50 rounded-lg">
-                    <div className="flex items-center gap-3">
-                        <Globe className="w-5 h-5 text-purple-400" />
-                        <span className="text-slate-300">Est. Gross Domestic Product (Annual)</span>
-                    </div>
-                    <span className="text-white font-medium">${(gdp || 0).toLocaleString()}</span>
+            <CardContent>
+                <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+                    <StatCard 
+                        title="National Treasury"
+                        value={`$${(nation.treasury || 0).toLocaleString()}`}
+                        icon={<Banknote className="h-4 w-4 text-green-400" />}
+                        description="Total cash on hand."
+                    />
+                    <StatCard 
+                        title="Net Income / Turn"
+                        value={`$${(totalIncome || 0).toLocaleString()}`}
+                        icon={<TrendingUp className="h-4 w-4 text-amber-400" />}
+                        description="Income generated each turn."
+                    />
+                    <StatCard 
+                        title="Est. Net Daily Income"
+                        value={`$${(netDailyIncome || 0).toLocaleString()}`}
+                        icon={<Sun className="h-4 w-4 text-amber-500" />}
+                        description="Projected income over a full day."
+                    />
+                     <StatCard 
+                        title="Population"
+                        value={population.toLocaleString()}
+                        icon={<Users className="h-4 w-4 text-slate-400" />}
+                        description="Total citizens across all cities."
+                    />
                 </div>
             </CardContent>
         </Card>

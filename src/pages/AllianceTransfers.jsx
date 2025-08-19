@@ -1,3 +1,4 @@
+
 import React, { useState, useEffect } from 'react';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -16,10 +17,13 @@ import {
   History,
   Shield,
   Users,
-  Loader2
+  Loader2,
+  ShieldBan, // Added for blockade
+  ArrowRightLeft // Added for transfer icon
 } from "lucide-react";
 import { format } from "date-fns";
 import { Alliance, Nation, Resource, User, AllianceTransaction } from "@/api/entities";
+import { transferAllianceFunds } from '@/api/functions'; // New import
 
 const resourceTypes = [
   'oil', 'iron', 'steel', 'aluminum', 'coal', 'uranium',
@@ -33,24 +37,25 @@ const resourceIcons = {
 
 export default function AllianceTransfersPage() {
   const [myAlliance, setMyAlliance] = useState(null);
-  const [nation, setNation] = useState(null);
+  const [nation, setNation] = useState(null); // Renamed from 'myNation' in outline to match existing 'nation'
   const [targetAlliances, setTargetAlliances] = useState([]);
   const [allNations, setAllNations] = useState({});
   const [transactions, setTransactions] = useState([]);
   const [isLoading, setIsLoading] = useState(true);
-  const [isTransferring, setIsTransferring] = useState(false);
+  const [isSubmitting, setIsSubmitting] = useState(false); // Renamed from isTransferring
+  const [feedback, setFeedback] = useState(null); // New state for feedback messages
   
   // Transfer form state
-  const [selectedTargetAlliance, setSelectedTargetAlliance] = useState('');
+  const [selectedRecipient, setSelectedRecipient] = useState(''); // Renamed from selectedTargetAlliance
   const [transferAmount, setTransferAmount] = useState('');
-  const [resourceTransfers, setResourceTransfers] = useState({});
-  const [transferNote, setTransferNote] = useState('');
+  const [transferResources, setTransferResources] = useState({}); // Renamed from resourceTransfers
+  const [transferDescription, setTransferDescription] = useState(''); // Renamed from transferNote
 
   useEffect(() => {
-    loadTransferData();
+    loadData(); // Renamed function call
   }, []);
 
-  const loadTransferData = async () => {
+  const loadData = async () => { // Renamed function
     setIsLoading(true);
     try {
       const user = await User.me();
@@ -92,6 +97,7 @@ export default function AllianceTransfersPage() {
       }
     } catch (error) {
       console.error("Error loading transfer data:", error);
+      setFeedback({ type: 'error', message: 'Failed to load data. Please try again.' });
     }
     setIsLoading(false);
   };
@@ -107,112 +113,81 @@ export default function AllianceTransfersPage() {
   const handleResourceTransferChange = (resource, value) => {
     const amount = parseInt(value) || 0;
     const maxAmount = myAlliance?.resources?.[resource] || 0;
-    setResourceTransfers(prev => ({
+    setTransferResources(prev => ({ // Updated state variable name
       ...prev,
       [resource]: Math.max(0, Math.min(amount, maxAmount))
     }));
   };
 
-  const handleTransfer = async () => {
-    if (!canTransferFunds || !selectedTargetAlliance) return;
+  const handleSendTransfer = async (e) => { // Renamed function
+    e.preventDefault();
+        
+    if (nation?.is_blockaded) { // Used 'nation' instead of 'myNation' for consistency
+        setFeedback({ 
+            type: 'error', 
+            message: 'Cannot send transfers while under naval blockade.' 
+        });
+        return;
+    }
 
     const moneyToTransfer = parseInt(transferAmount) || 0;
     const resourceChanges = {};
     
-    Object.entries(resourceTransfers).forEach(([res, amount]) => {
+    Object.entries(transferResources).forEach(([res, amount]) => { // Updated state variable name
       if (amount > 0) {
         resourceChanges[res] = amount;
       }
     });
 
     if (moneyToTransfer <= 0 && Object.keys(resourceChanges).length === 0) {
-      alert("Please specify an amount to transfer.");
+      setFeedback({ type: 'error', message: "Please specify an amount or resource to transfer." });
       return;
     }
 
-    // Validate alliance funds
+    // Frontend validation (backend will re-validate)
     if ((myAlliance.treasury || 0) < moneyToTransfer) {
-      alert("Not enough money in alliance treasury.");
+      setFeedback({ type: 'error', message: "Not enough money in alliance treasury." });
       return;
     }
     for (const res in resourceChanges) {
       if ((myAlliance.resources?.[res] || 0) < resourceChanges[res]) {
-        alert(`Not enough ${res} in alliance stockpile.`);
+        setFeedback({ type: 'error', message: `Not enough ${res} in alliance stockpile.` });
         return;
       }
     }
 
-    setIsTransferring(true);
+
+    setIsSubmitting(true);
+    setFeedback(null);
+
     try {
-      const targetAlliance = targetAlliances.find(a => a.id === selectedTargetAlliance);
-      if (!targetAlliance) {
-        alert("Invalid target alliance selected.");
-        setIsTransferring(false);
-        return;
-      }
-
-      // Update both alliance treasuries and resources
-      const myAllianceUpdates = {
-        treasury: (myAlliance.treasury || 0) - moneyToTransfer,
-        resources: { ...(myAlliance.resources || {}) }
-      };
-
-      const targetAllianceUpdates = {
-        treasury: (targetAlliance.treasury || 0) + moneyToTransfer,
-        resources: { ...(targetAlliance.resources || {}) }
-      };
-
-      // Update resource stockpiles
-      for (const res in resourceChanges) {
-        const amount = resourceChanges[res];
-        myAllianceUpdates.resources[res] = (myAllianceUpdates.resources[res] || 0) - amount;
-        targetAllianceUpdates.resources[res] = (targetAllianceUpdates.resources[res] || 0) + amount;
-      }
-
-      // Create transaction records
-      const transferDescription = `Transfer to ${targetAlliance.name}${transferNote ? ': ' + transferNote : ''}`;
-      const receiveDescription = `Transfer from ${myAlliance.name}${transferNote ? ': ' + transferNote : ''}`;
-
-      await Promise.all([
-        // Update alliances
-        Alliance.update(myAlliance.id, myAllianceUpdates),
-        Alliance.update(targetAlliance.id, targetAllianceUpdates),
-        
-        // Log transactions
-        AllianceTransaction.create({
-          alliance_id: myAlliance.id,
-          transaction_type: 'transfer_out',
-          initiator_nation_id: nation.id,
-          target_alliance_id: targetAlliance.id,
+      // Assuming transferAllianceFunds takes recipientAllianceId, not recipientNationId for this page's context
+      const result = await transferAllianceFunds({
+          initiatorNationId: nation.id, // Pass initiator nation ID for logging
+          initiatorAllianceId: myAlliance.id, // Pass initiator alliance ID for logging
+          recipientAllianceId: selectedRecipient, // Updated to recipientAllianceId
           amount: moneyToTransfer,
           resources: resourceChanges,
           description: transferDescription
-        }),
-        AllianceTransaction.create({
-          alliance_id: targetAlliance.id,
-          transaction_type: 'transfer_in',
-          initiator_nation_id: nation.id,
-          target_alliance_id: myAlliance.id,
-          amount: moneyToTransfer,
-          resources: resourceChanges,
-          description: receiveDescription
-        })
-      ]);
+      });
 
-      // Reset form
-      setSelectedTargetAlliance('');
-      setTransferAmount('');
-      setResourceTransfers({});
-      setTransferNote('');
-      
-      alert(`Transfer to ${targetAlliance.name} completed successfully!`);
-      loadTransferData();
-      
+      if (result.success) { // Assuming 'success' is a boolean directly from the function's return
+          setFeedback({ type: 'success', message: result.message || "Transfer completed successfully!" });
+          // Reset form
+          setSelectedRecipient('');
+          setTransferAmount('');
+          setTransferResources({});
+          setTransferDescription('');
+          loadData(); // Refresh data
+      } else {
+          setFeedback({ type: 'error', message: result.message || "Transfer failed." });
+      }
     } catch (error) {
-      console.error("Error processing alliance transfer:", error);
-      alert("Failed to complete transfer. Please try again.");
+        console.error("Error processing alliance transfer:", error);
+        setFeedback({ type: 'error', message: `Transfer failed: ${error.message || "An unknown error occurred."}` });
     }
-    setIsTransferring(false);
+
+    setIsSubmitting(false);
   };
 
   if (isLoading) {
@@ -274,127 +249,155 @@ export default function AllianceTransfersPage() {
           </p>
         </div>
 
+        {nation?.is_blockaded && ( // Used 'nation' instead of 'myNation'
+            <div className="mb-6 p-4 bg-red-900/30 border-2 border-red-500 rounded-lg">
+                <div className="flex items-center gap-3">
+                    <ShieldBan className="w-6 h-6 text-red-400 animate-pulse" />
+                    <div>
+                        <h3 className="text-lg font-bold text-red-300">Naval Blockade Active</h3>
+                        <p className="text-red-200">
+                            Your nation is under naval blockade and cannot send alliance transfers.
+                        </p>
+                    </div>
+                </div>
+            </div>
+        )}
+
         <div className="grid lg:grid-cols-2 gap-8">
           {/* Transfer Form */}
           <Card className="bg-slate-800/80 border-slate-700 backdrop-blur-sm">
             <CardHeader>
               <CardTitle className="text-white flex items-center gap-2">
-                <Send className="w-5 h-5 text-blue-400" />
+                <ArrowRightLeft className="w-5 h-5 text-blue-400" /> {/* Updated icon */}
                 Send Transfer
+                {nation?.is_blockaded && ( // Used 'nation' instead of 'myNation'
+                    <Badge variant="destructive" className="ml-2">
+                        <ShieldBan className="w-3 h-3 mr-1" />
+                        Blocked
+                    </Badge>
+                )}
               </CardTitle>
               <CardDescription>
                 Transfer funds and resources to another alliance.
               </CardDescription>
             </CardHeader>
             <CardContent className="space-y-6">
-              {/* Alliance Treasury Overview */}
-              <div className="bg-slate-700/50 p-4 rounded-lg">
-                <h4 className="text-slate-300 font-medium mb-2">Available Funds</h4>
-                <div className="text-2xl font-bold text-green-400 mb-2">
-                  ${(myAlliance.treasury || 0).toLocaleString()}
+              {feedback && (
+                  <div className={`mb-4 p-3 rounded-lg text-sm ${feedback.type === 'success' ? 'bg-green-500/20 text-green-400 border border-green-500/30' : 'bg-red-500/20 text-red-400 border border-red-500/30'}`}>
+                      {feedback.message}
+                  </div>
+              )}
+              <form onSubmit={handleSendTransfer} className="space-y-4"> {/* Added form tag and onSubmit */}
+                {/* Alliance Treasury Overview */}
+                <div className="bg-slate-700/50 p-4 rounded-lg">
+                  <h4 className="text-slate-300 font-medium mb-2">Available Funds</h4>
+                  <div className="text-2xl font-bold text-green-400 mb-2">
+                    ${(myAlliance.treasury || 0).toLocaleString()}
+                  </div>
+                  <div className="text-sm text-slate-400">
+                    Resources available in alliance stockpile
+                  </div>
                 </div>
-                <div className="text-sm text-slate-400">
-                  Resources available in alliance stockpile
+
+                {/* Target Alliance Selection */}
+                <div className="space-y-2">
+                  <Label className="text-slate-300">Target Alliance</Label>
+                  <Select value={selectedRecipient} onValueChange={setSelectedRecipient}> {/* Updated state variable name */}
+                    <SelectTrigger className="bg-slate-700 border-slate-600">
+                      <SelectValue placeholder="Select alliance to send funds to..." />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {targetAlliances.map(alliance => (
+                        <SelectItem key={alliance.id} value={alliance.id}>
+                          {alliance.name} ({(alliance.member_nations?.length || 0) + 1} members)
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
                 </div>
-              </div>
 
-              {/* Target Alliance Selection */}
-              <div className="space-y-2">
-                <Label className="text-slate-300">Target Alliance</Label>
-                <Select value={selectedTargetAlliance} onValueChange={setSelectedTargetAlliance}>
-                  <SelectTrigger className="bg-slate-700 border-slate-600">
-                    <SelectValue placeholder="Select alliance to send funds to..." />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {targetAlliances.map(alliance => (
-                      <SelectItem key={alliance.id} value={alliance.id}>
-                        {alliance.name} ({(alliance.member_nations?.length || 0) + 1} members)
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
+                {/* Money Transfer */}
+                <div className="space-y-2">
+                  <Label className="text-slate-300">
+                    Money Transfer (Available: ${(myAlliance.treasury || 0).toLocaleString()})
+                  </Label>
+                  <Input
+                    type="number"
+                    placeholder="0"
+                    value={transferAmount}
+                    onChange={e => setTransferAmount(e.target.value)}
+                    className="bg-slate-700 border-slate-600 text-white"
+                  />
+                </div>
 
-              {/* Money Transfer */}
-              <div className="space-y-2">
-                <Label className="text-slate-300">
-                  Money Transfer (Available: ${(myAlliance.treasury || 0).toLocaleString()})
-                </Label>
-                <Input
-                  type="number"
-                  placeholder="0"
-                  value={transferAmount}
-                  onChange={e => setTransferAmount(e.target.value)}
-                  className="bg-slate-700 border-slate-600 text-white"
-                />
-              </div>
-
-              {/* Resource Transfers */}
-              <div className="space-y-4">
-                <Label className="text-slate-300">Resource Transfers</Label>
-                <div className="max-h-60 overflow-y-auto pr-2 space-y-3 bg-slate-700/30 p-4 rounded-lg">
-                  {resourceTypes.map(res => {
-                    const Icon = resourceIcons[res] || Package;
-                    const available = myAlliance.resources?.[res] || 0;
-                    return (
-                      <div key={res} className="grid grid-cols-3 items-center gap-3">
-                        <div className="flex items-center gap-2">
-                          <Icon className="w-4 h-4 text-slate-400" />
-                          <Label className="text-slate-300 capitalize text-sm">{res}</Label>
+                {/* Resource Transfers */}
+                <div className="space-y-4">
+                  <Label className="text-slate-300">Resource Transfers</Label>
+                  <div className="max-h-60 overflow-y-auto pr-2 space-y-3 bg-slate-700/30 p-4 rounded-lg">
+                    {resourceTypes.map(res => {
+                      const Icon = resourceIcons[res] || Package;
+                      const available = myAlliance.resources?.[res] || 0;
+                      return (
+                        <div key={res} className="grid grid-cols-3 items-center gap-3">
+                          <div className="flex items-center gap-2">
+                            <Icon className="w-4 h-4 text-slate-400" />
+                            <Label className="text-slate-300 capitalize text-sm">{res}</Label>
+                          </div>
+                          <span className="text-xs text-slate-400 text-right">
+                            ({available.toLocaleString()} avail.)
+                          </span>
+                          <Input
+                            type="number"
+                            placeholder="0"
+                            value={transferResources[res] || ''} // Updated state variable name
+                            onChange={e => handleResourceTransferChange(res, e.target.value)}
+                            className="bg-slate-600 border-slate-500 h-8 text-sm"
+                          />
                         </div>
-                        <span className="text-xs text-slate-400 text-right">
-                          ({available.toLocaleString()} avail.)
-                        </span>
-                        <Input
-                          type="number"
-                          placeholder="0"
-                          value={resourceTransfers[res] || ''}
-                          onChange={e => handleResourceTransferChange(res, e.target.value)}
-                          className="bg-slate-600 border-slate-500 h-8 text-sm"
-                        />
-                      </div>
-                    );
-                  })}
+                      );
+                    })}
+                  </div>
                 </div>
-              </div>
 
-              {/* Transfer Note */}
-              <div className="space-y-2">
-                <Label className="text-slate-300">Transfer Note (Optional)</Label>
-                <Textarea
-                  value={transferNote}
-                  onChange={e => setTransferNote(e.target.value)}
-                  placeholder="Add a note about this transfer..."
-                  className="bg-slate-700 border-slate-600 text-white h-20"
-                  maxLength={200}
-                />
-                <div className="text-xs text-slate-400 text-right">
-                  {transferNote.length}/200 characters
+                {/* Transfer Note */}
+                <div className="space-y-2">
+                  <Label className="text-slate-300">Transfer Note (Optional)</Label>
+                  <Textarea
+                    value={transferDescription} // Updated state variable name
+                    onChange={e => setTransferDescription(e.target.value)} // Updated state variable name
+                    placeholder="Add a note about this transfer..."
+                    className="bg-slate-700 border-slate-600 text-white h-20"
+                    maxLength={200}
+                  />
+                  <div className="text-xs text-slate-400 text-right">
+                    {transferDescription.length}/200 characters {/* Updated state variable name */}
+                  </div>
                 </div>
-              </div>
 
-              {/* Transfer Button */}
-              <Button
-                onClick={handleTransfer}
-                disabled={
-                  isTransferring || 
-                  !selectedTargetAlliance || 
-                  ((parseInt(transferAmount) || 0) <= 0 && Object.values(resourceTransfers).every(v => (v || 0) <= 0))
-                }
-                className="w-full bg-blue-600 hover:bg-blue-700"
-              >
-                {isTransferring ? (
-                  <>
-                    <Loader2 className="w-4 h-4 mr-2 animate-spin" />
-                    Processing Transfer...
-                  </>
-                ) : (
-                  <>
-                    <Send className="w-4 h-4 mr-2" />
-                    Send Transfer
-                  </>
-                )}
-              </Button>
+                {/* Transfer Button */}
+                <Button
+                  type="submit" // Changed to type="submit" for form
+                  disabled={
+                    isSubmitting || 
+                    !selectedRecipient || 
+                    ((parseInt(transferAmount) || 0) <= 0 && Object.values(transferResources).every(v => (v || 0) <= 0)) || // Updated state variable name
+                    nation?.is_blockaded // Disabled by blockade
+                  }
+                  className="w-full bg-blue-600 hover:bg-blue-700 disabled:bg-slate-600" // Added disabled style
+                >
+                  {isSubmitting ? (
+                    <>
+                      <Loader2 className="w-4 h-4 mr-2 animate-spin" />
+                      Processing Transfer...
+                    </>
+                  ) : (
+                    <>
+                      <Send className="w-4 h-4 mr-2" />
+                      {nation?.is_blockaded ? 'Blocked by Naval Blockade' : 'Send Transfer'} {/* Updated button text */}
+                    </>
+                  )}
+                </Button>
+              </form>
             </CardContent>
           </Card>
 

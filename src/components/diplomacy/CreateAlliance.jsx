@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
-import { Alliance } from "@/api/entities";
+import { Alliance, Nation } from "@/api/entities"; // Added Nation import
 import { Crown, Users, AlertCircle } from "lucide-react";
 
 export default function CreateAlliance({ nation, hasAlliance, onUpdate }) {
@@ -27,7 +27,7 @@ export default function CreateAlliance({ nation, hasAlliance, onUpdate }) {
     setError("");
 
     try {
-      await Alliance.create({
+      const newAlliance = await Alliance.create({
         name: allianceData.name.trim(),
         description: allianceData.description.trim(),
         founder_nation_id: nation.id,
@@ -42,8 +42,12 @@ export default function CreateAlliance({ nation, hasAlliance, onUpdate }) {
           oil: 0, iron: 0, steel: 0, aluminum: 0, coal: 0, uranium: 0, 
           food: 0, gold: 0, bauxite: 0, copper: 0, diamonds: 0, wood: 0
         },
+        total_cities: nation.cities || 1, // Added total_cities
         active: true
       });
+
+      // FIX: Update the founder's nation record with the new alliance ID
+      await Nation.update(nation.id, { alliance_id: newAlliance.id });
 
       setAllianceData({ name: "", description: "" });
       onUpdate();
@@ -124,7 +128,7 @@ export default function CreateAlliance({ nation, hasAlliance, onUpdate }) {
               <div className="grid grid-cols-2 gap-2 text-sm text-slate-300">
                 <div>• Shared military intelligence</div>
                 <div>• Coordinated diplomacy</div>
-                <div>•• Economic cooperation</div>
+                <div>• Economic cooperation</div>
                 <div>• Mutual defense pacts</div>
                 <div>• Resource sharing</div>
                 <div>• Strategic planning</div>

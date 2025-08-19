@@ -4,8 +4,6 @@ import Dashboard from "./Dashboard";
 
 import Military from "./Military";
 
-import Economy from "./Economy";
-
 import Diplomacy from "./Diplomacy";
 
 import WarRoom from "./WarRoom";
@@ -18,11 +16,19 @@ import WorldNations from "./WorldNations";
 
 import Cities from "./Cities";
 
-import CityDetails from "./CityDetails";
-
 import AllianceTransfers from "./AllianceTransfers";
 
 import DiplomaticWeb from "./DiplomaticWeb";
+
+import Communications from "./Communications";
+
+import WarHistory from "./WarHistory";
+
+import EconomicDashboard from "./EconomicDashboard";
+
+import PublicNationProfile from "./PublicNationProfile";
+
+import PublicAllianceProfile from "./PublicAllianceProfile";
 
 import { BrowserRouter as Router, Route, Routes, useLocation } from 'react-router-dom';
 
@@ -31,8 +37,6 @@ const PAGES = {
     Dashboard: Dashboard,
     
     Military: Military,
-    
-    Economy: Economy,
     
     Diplomacy: Diplomacy,
     
@@ -46,11 +50,19 @@ const PAGES = {
     
     Cities: Cities,
     
-    CityDetails: CityDetails,
-    
     AllianceTransfers: AllianceTransfers,
     
     DiplomaticWeb: DiplomaticWeb,
+    
+    Communications: Communications,
+    
+    WarHistory: WarHistory,
+    
+    EconomicDashboard: EconomicDashboard,
+    
+    PublicNationProfile: PublicNationProfile,
+    
+    PublicAllianceProfile: PublicAllianceProfile,
     
 }
 
@@ -83,8 +95,6 @@ function PagesContent() {
                 
                 <Route path="/Military" element={<Military />} />
                 
-                <Route path="/Economy" element={<Economy />} />
-                
                 <Route path="/Diplomacy" element={<Diplomacy />} />
                 
                 <Route path="/WarRoom" element={<WarRoom />} />
@@ -97,11 +107,19 @@ function PagesContent() {
                 
                 <Route path="/Cities" element={<Cities />} />
                 
-                <Route path="/CityDetails" element={<CityDetails />} />
-                
                 <Route path="/AllianceTransfers" element={<AllianceTransfers />} />
                 
                 <Route path="/DiplomaticWeb" element={<DiplomaticWeb />} />
+                
+                <Route path="/Communications" element={<Communications />} />
+                
+                <Route path="/WarHistory" element={<WarHistory />} />
+                
+                <Route path="/EconomicDashboard" element={<EconomicDashboard />} />
+                
+                <Route path="/PublicNationProfile" element={<PublicNationProfile />} />
+                
+                <Route path="/PublicAllianceProfile" element={<PublicAllianceProfile />} />
                 
             </Routes>
         </Layout>

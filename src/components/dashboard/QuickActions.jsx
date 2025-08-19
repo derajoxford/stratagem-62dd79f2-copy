@@ -15,8 +15,25 @@ import { Link } from "react-router-dom";
 import { createPageUrl } from "@/utils";
 import { Nation, City } from "@/api/entities"; // Removed GameConfig import
 
-export default function QuickActions({ nation, onUpdate, gameConfig }) { // Add gameConfig to props
+export default function QuickActions({ nation, onUpdate, gameConfig: rawGameConfig }) { // Destructure and rename gameConfig prop
+  // Parse gameConfig if it's a string, otherwise use it directly if it's an object.
+  // This handles the new "flat JSON string storage" requirement.
+  let gameConfig = null;
+  if (typeof rawGameConfig === 'string') {
+    try {
+      gameConfig = JSON.parse(rawGameConfig);
+    } catch (e) {
+      console.error("Error parsing gameConfig string:", e);
+      // If parsing fails, gameConfig remains null, which will trigger fallback logic in calculateCityCost.
+    }
+  } else if (rawGameConfig && typeof rawGameConfig === 'object') {
+    // If it's already an object (e.g., from a development environment or if not yet stored as string), use it directly.
+    gameConfig = rawGameConfig;
+  }
+  // If rawGameConfig is null/undefined or any other unexpected type, gameConfig will remain null.
+
   const calculateCityCost = (currentCities) => {
+    // This logic correctly uses the parsed gameConfig object or falls back if it's null/undefined.
     if (gameConfig) {
       const baseCost = gameConfig.city_creation_base_cost || 500000;
       const scalingFactor = gameConfig.city_creation_scaling_factor || 1.5;
@@ -33,53 +50,33 @@ export default function QuickActions({ nation, onUpdate, gameConfig }) { // Add 
     
     if (nation.treasury >= cost) {
       try {
-        // Create the actual City entity
-        const newCity = await City.create({
+        const cityNumber = nation.cities + 1;
+        // CRITICAL FIX: Explicitly define all infrastructure as 0 for new cities.
+        const newCityPayload = {
           nation_id: nation.id,
-          name: `City ${nation.cities + 1}`,
+          name: `City ${cityNumber}`,
           population: 25000 + Math.floor(Math.random() * 25000),
           land_area: 100 + Math.floor(Math.random() * 50),
-          infrastructure_slots: 0, // Added infrastructure_slots
+          infrastructure_slots: 0,
           pollution_level: 0,
           happiness: 70 + Math.floor(Math.random() * 20),
           specialization: "none",
           infrastructure: {
-            banks: 0,
-            factories: 0,
-            shopping_malls: 0,
-            corporate_offices: 0,
-            logistics_hubs: 0,
-            hospitals: 1,
-            schools: 1,
-            coal_power_plants: 0,
-            nuclear_power_plants: 0,
-            uranium_mines: 0,
-            coal_mines: 0,
-            bauxite_mines: 0,
-            oil_wells: 0,
-            farms: 0,
-            copper_mines: 0,
-            gold_mines: 0,
-            diamond_mines: 0,
-            military_bases: 0,
-            airports: 0,
-            seaports: 0,
-            forestry: 0
+              banks: 0, factories: 0, shopping_malls: 0, corporate_offices: 0, logistics_hubs: 0,
+              hospitals: 0, schools: 0,
+              coal_power_plants: 0, nuclear_power_plants: 0, uranium_mines: 0, coal_mines: 0, iron_mines: 0,
+              steel_mills: 0, aluminum_smelters: 0, bauxite_mines: 0, oil_wells: 0, oil_refineries: 0,
+              farms: 0, copper_mines: 0, gold_mines: 0, diamond_mines: 0, military_bases: 0,
+              ground_armaments: 0, airports: 0, seaports: 0, forestry: 0, recycling_center: 0,
+              stormwater_management: 0, public_transit: 0, ev_incentives: 0,
+              ammunition_factories: 0, bomb_factories: 0, high_energy_weapons_center: 0
           },
           income_per_turn: 5000,
-          daily_production: {
-            oil: 0,
-            iron: 0,
-            coal: 0,
-            uranium: 0,
-            food: 0,
-            gold: 0,
-            bauxite: 0,
-            copper: 0,
-            diamonds: 0,
-            wood: 0
-          }
-        });
+          daily_production: {}
+        };
+        
+        console.log("Payload for new City.create (QuickActions):", newCityPayload);
+        const newCity = await City.create(newCityPayload);
 
         // Update nation with new city
         await Nation.update(nation.id, {

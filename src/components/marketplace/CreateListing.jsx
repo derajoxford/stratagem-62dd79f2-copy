@@ -12,7 +12,9 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { MarketListing, Nation, Resource } from "@/api/entities";
-import { Plus, Tag } from "lucide-react";
+import { ResourceTransaction } from "@/api/entities"; // NEW import
+import { GameState } from "@/api/entities"; // NEW import (assuming GameState is a separate entity)
+import { Package, ShieldBan, Loader2, Tag } from "lucide-react";
 
 const resourceTypes = [
   { value: 'oil', label: 'Oil' },
@@ -30,13 +32,14 @@ const resourceTypes = [
   { value: 'ammo', label: 'Ammo' }
 ];
 
-export default function CreateListing({ nation, resources, onUpdate }) {
+export default function CreateListing({ onUpdate, nation, resources, isBlockaded = false }) {
   const [listingData, setListingData] = useState({
     resource_type: '',
     quantity: '',
     price_per_unit: ''
   });
-  const [isCreating, setIsCreating] = useState(false);
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [feedback, setFeedback] = useState(null);
 
   const selectedResourceAmount = resources?.[listingData.resource_type] || 0;
   const totalValue = (parseFloat(listingData.quantity) || 0) * (parseFloat(listingData.price_per_unit) || 0);
@@ -47,30 +50,64 @@ export default function CreateListing({ nation, resources, onUpdate }) {
 
   const handleSubmit = async (e) => {
     e.preventDefault();
-    if (!canList || !resources || !nation) return;
+    
+    if (isBlockaded) {
+        setFeedback({ type: 'error', message: 'Cannot create listings while under naval blockade.' });
+        return;
+    }
 
-    setIsCreating(true);
+    if (!canList || !resources || !nation) {
+        setFeedback({ type: 'error', message: 'Please ensure all fields are valid and you have sufficient resources.' });
+        return;
+    }
+
+    setIsSubmitting(true);
+    setFeedback(null);
     try {
+      const resourceType = listingData.resource_type;
       const quantity = parseFloat(listingData.quantity);
       const pricePerUnit = parseFloat(listingData.price_per_unit);
+      const totalListingValue = quantity * pricePerUnit;
 
-      // Create the market listing
-      await MarketListing.create({
-        seller_nation_id: nation.id,
-        resource_type: listingData.resource_type,
-        quantity: quantity,
-        price_per_unit: pricePerUnit,
-        total_value: quantity * pricePerUnit,
-        status: 'active'
-      });
+      // Fetch current game state for turn number
+      const [gameState] = await Promise.all([
+        GameState.list().then(res => res[0])
+      ]);
+      const currentTurn = gameState?.current_turn_number || 0;
 
-      // Remove resources from seller's inventory
-      const updatedResources = {
-        ...resources,
-        [listingData.resource_type]: selectedResourceAmount - quantity
-      };
-      
-      await Resource.update(resources.id, updatedResources);
+      // Calculate new resource amount
+      const currentAmount = resources?.[resourceType] || 0;
+      const newAmount = currentAmount - quantity;
+
+      await Promise.all([
+        // Create the market listing
+        MarketListing.create({
+          seller_nation_id: nation.id,
+          resource_type: resourceType,
+          quantity: quantity,
+          price_per_unit: pricePerUnit,
+          total_value: totalListingValue,
+          status: 'active'
+        }),
+        
+        // Remove resources from seller's inventory
+        Resource.update(resources.id, {
+          ...resources,
+          [resourceType]: newAmount
+        }),
+
+        // Log resource transaction for seller (outflow)
+        ResourceTransaction.create({
+          nation_id: nation.id,
+          resource_type: resourceType,
+          transaction_type: 'outflow',
+          category: 'Market Trade',
+          sub_category: `Market Listing: ${resourceType}`,
+          amount: quantity,
+          new_stockpile: newAmount,
+          turn_number: currentTurn
+        })
+      ]);
 
       // Reset form
       setListingData({
@@ -78,29 +115,46 @@ export default function CreateListing({ nation, resources, onUpdate }) {
         quantity: '',
         price_per_unit: ''
       });
-
+      setFeedback({ type: 'success', message: 'Listing created successfully!' });
       onUpdate();
     } catch (error) {
       console.error("Error creating listing:", error);
+      setFeedback({ type: 'error', message: `Error creating listing: ${error.message || 'Unknown error'}` });
+    } finally {
+      setIsSubmitting(false);
     }
-    setIsCreating(false);
   };
 
   return (
     <Card className="bg-slate-800/80 border-slate-700 backdrop-blur-sm max-w-2xl mx-auto">
       <CardHeader>
         <CardTitle className="text-white flex items-center gap-2">
-          <Tag className="w-6 h-6 text-green-400" />
-          Create Resource Listing
+          <Package className="w-5 h-5 text-green-400" />
+          Create Listing
         </CardTitle>
+        {isBlockaded && (
+            <div className="text-red-400 text-sm flex items-center gap-2 mt-2">
+                <ShieldBan className="w-4 h-4" />
+                Trading disabled due to naval blockade
+            </div>
+        )}
       </CardHeader>
       <CardContent>
-        <form onSubmit={handleSubmit} className="space-y-6">
+        {feedback && (
+          <div className={`p-3 rounded-md mb-4 text-sm ${feedback.type === 'error' ? 'bg-red-900/50 text-red-300' : 'bg-green-900/50 text-green-300'}`}>
+            {feedback.message}
+          </div>
+        )}
+
+        <form onSubmit={handleSubmit} className="space-y-4">
           <div className="space-y-2">
             <Label className="text-slate-300">Resource Type</Label>
             <Select
               value={listingData.resource_type}
-              onValueChange={(value) => setListingData({...listingData, resource_type: value, quantity: ''})}
+              onValueChange={(value) => {
+                setListingData({...listingData, resource_type: value, quantity: ''});
+                setFeedback(null);
+              }}
             >
               <SelectTrigger className="bg-slate-700 border-slate-600 text-white">
                 <SelectValue placeholder="Select resource to sell" />
@@ -135,7 +189,10 @@ export default function CreateListing({ nation, resources, onUpdate }) {
                   min="1"
                   max={selectedResourceAmount}
                   value={listingData.quantity}
-                  onChange={(e) => setListingData({...listingData, quantity: e.target.value})}
+                  onChange={(e) => {
+                    setListingData({...listingData, quantity: e.target.value});
+                    setFeedback(null);
+                  }}
                   className="bg-slate-700 border-slate-600 text-white"
                   placeholder="Enter quantity to sell"
                 />
@@ -149,7 +206,10 @@ export default function CreateListing({ nation, resources, onUpdate }) {
                   min="0.01"
                   step="0.01"
                   value={listingData.price_per_unit}
-                  onChange={(e) => setListingData({...listingData, price_per_unit: e.target.value})}
+                  onChange={(e) => {
+                    setListingData({...listingData, price_per_unit: e.target.value});
+                    setFeedback(null);
+                  }}
                   className="bg-slate-700 border-slate-600 text-white"
                   placeholder="Enter price per unit"
                 />
@@ -171,15 +231,15 @@ export default function CreateListing({ nation, resources, onUpdate }) {
 
               <Button
                 type="submit"
-                disabled={!canList || isCreating}
-                className="w-full bg-green-600 hover:bg-green-700 disabled:opacity-50"
+                disabled={!canList || isSubmitting || isBlockaded}
+                className="w-full bg-green-600 hover:bg-green-700 disabled:opacity-50 disabled:bg-slate-600"
               >
-                {isCreating ? "Creating Listing..." : (
-                  <>
-                    <Plus className="w-4 h-4 mr-2" />
-                    Create Listing
-                  </>
+                {isSubmitting ? (
+                    <Loader2 className="w-4 h-4 mr-2 animate-spin" />
+                ) : (
+                    <Package className="w-4 h-4 mr-2" />
                 )}
+                {isBlockaded ? 'Blocked by Naval Blockade' : (isSubmitting ? 'Creating...' : 'Create Listing')}
               </Button>
             </>
           )}

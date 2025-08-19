@@ -1,190 +1,200 @@
 import React, { useState } from 'react';
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
-import { Swords, DollarSign, AlertTriangle, Target, Shield, Loader2 } from "lucide-react";
-import { declareWar } from "@/api/functions";
-import { useNavigate } from "react-router-dom";
-import { createPageUrl } from "@/utils";
+import { Loader2, Swords, AlertTriangle, X } from 'lucide-react';
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { AlertDialog, AlertDialogAction, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 
-export default function DeclareWarModal({ isOpen, onClose, myNation, targetNation, gameConfig, onUpdate }) {
-    const [warName, setWarName] = useState('');
-    const [isLoading, setIsLoading] = useState(false);
-    const [feedback, setFeedback] = useState(null);
-    const navigate = useNavigate();
+export default function DeclareWarModal({
+  isOpen,
+  onClose,
+  attackerNation,
+  defenderNation,
+  onWarDeclared,
+}) {
+  const [warReason, setWarReason] = useState('');
+  const [warName, setWarName] = useState('');
+  const [isDeclaring, setIsDeclaring] = useState(false);
+  const [errorMessage, setErrorMessage] = useState('');
+  const [showErrorDialog, setShowErrorDialog] = useState(false);
 
-    if (!isOpen) return null;
+  // Check if target is alliance member
+  const isAllianceMember = attackerNation?.alliance_id &&
+                          defenderNation?.alliance_id &&
+                          attackerNation.alliance_id === defenderNation.alliance_id;
 
-    const warCost = gameConfig?.war_settings?.war_declaration_cost || 1000000;
-    const canAffordWar = myNation.treasury >= warCost;
-    const tacticalPointsOnStart = gameConfig?.war_settings?.tactical_points_on_war_start || 3;
+  const showError = (message) => {
+    setErrorMessage(message);
+    setShowErrorDialog(true);
+  };
 
-    const handleDeclareWar = async () => {
-        if (!warName.trim()) {
-            setFeedback({ type: 'error', message: 'Please enter a name for this war.' });
-            return;
+  const handleDeclareWar = async () => {
+    if (!warReason.trim() || isDeclaring) return;
+
+    // Additional frontend check for alliance members
+    if (isAllianceMember) {
+      showError('Cannot declare war on an alliance member! Alliance members are bound by mutual defense agreements.');
+      return;
+    }
+
+    setIsDeclaring(true);
+
+    try {
+      // Dynamic import for declareWar
+      const { declareWar } = await import('@/api/functions');
+      const response = await declareWar({
+        targetNationId: defenderNation.id,
+        warReason: warReason.trim(),
+        warName: warName.trim() || undefined
+      });
+
+      // Handle both successful and error responses
+      if (response.status === 200) {
+        const responseData = response.data;
+        if (responseData.success) {
+          onWarDeclared(responseData.war);
+          onClose();
+          setWarReason('');
+          setWarName('');
+        } else {
+          showError(responseData.error || 'Unknown error occurred.');
         }
+      } else {
+        // Handle HTTP error responses (400, 401, etc.)
+        const errorData = response.data;
+        showError(errorData.error || 'Server error occurred.');
+      }
+    } catch (error) {
+      console.error('Error declaring war:', error);
+      
+      // Check if error response has data
+      if (error.response && error.response.data) {
+        showError(error.response.data.error || 'An error occurred.');
+      } else {
+        showError('An unexpected error occurred while declaring war. Please try again.');
+      }
+    } finally {
+      setIsDeclaring(false);
+    }
+  };
 
-        if (!canAffordWar) {
-            setFeedback({ type: 'error', message: "Insufficient funds to declare war." });
-            return;
-        }
+  return (
+    <>
+      <Dialog open={isOpen} onOpenChange={onClose}>
+        <DialogContent className="bg-slate-800 border-slate-700">
+          <DialogHeader>
+            <DialogTitle className="text-red-400 flex items-center gap-2">
+              <Swords className="w-5 h-5" />
+              Declare War on {defenderNation?.name}
+            </DialogTitle>
+            <DialogDescription className="text-slate-400">
+              This action will initiate military conflict. Consider diplomatic solutions first.
+            </DialogDescription>
+          </DialogHeader>
 
-        setIsLoading(true);
-        setFeedback(null);
+          {/* Alliance member warning */}
+          {isAllianceMember && (
+            <div className="bg-red-500/20 border border-red-500/30 rounded-lg p-4 mb-4">
+              <div className="flex items-center gap-2 text-red-400">
+                <AlertTriangle className="w-5 h-5" />
+                <span className="font-medium">Alliance Member Conflict</span>
+              </div>
+              <p className="text-red-300 text-sm mt-2">
+                You cannot declare war on {defenderNation?.name} because they are a member of your alliance.
+                Alliance members are bound by mutual defense agreements.
+              </p>
+            </div>
+          )}
 
-        try {
-            const response = await declareWar({
-                attackerNationId: myNation.id,
-                defenderNationId: targetNation.id,
-                warName: warName.trim(),
-            });
+          <div className="space-y-4">
+              <div>
+                  <p className="text-slate-300">You are about to declare war on <strong className="text-amber-400">{defenderNation?.name}</strong>.</p>
+                  <p className="text-xs text-slate-400">This action is irreversible and will have significant consequences.</p>
+              </div>
 
-            if (response.data.success) {
-                setFeedback({ type: 'success', message: response.data.message });
-                setTimeout(() => {
-                    onUpdate();
-                    onClose();
-                }, 1500);
-            } else {
-                // This path is for controlled backend errors (success: false)
-                setFeedback({ type: 'error', message: response.data.error || 'An unknown error occurred.' });
-            }
-        } catch (error) {
-            // This path is for network errors or HTTP statuses like 400, 500 etc.
-            console.error("Declare War function caught an exception:", error);
-            let errorMessage = 'An unexpected server error occurred.';
-            if (error.response?.data?.error) {
-                errorMessage = error.response.data.error;
-                if(error.response.data.details){
-                     errorMessage += `\n\nDetails: ${error.response.data.details}`;
-                }
-            } else if (error.message) {
-                errorMessage = error.message;
-            }
-            
-            console.log("Setting feedback message to:", errorMessage);
-            setFeedback({ type: 'error', message: errorMessage });
-        } finally {
-            setIsLoading(false);
-        }
-    };
+              <div className="space-y-2">
+                  <Label htmlFor="warName" className="text-slate-300">War Name (Optional)</Label>
+                  <Input
+                      id="warName"
+                      type="text"
+                      value={warName}
+                      onChange={(e) => setWarName(e.target.value)}
+                      placeholder={`e.g., The Great Expansion`}
+                      className="bg-slate-700 border-slate-600"
+                  />
+                   <p className="text-xs text-slate-500">If left blank, a default name will be generated.</p>
+              </div>
 
-    return (
-        <div className="fixed inset-0 bg-black/60 flex items-center justify-center z-50">
-            <Card className="w-full max-w-2xl bg-slate-800 border-slate-700">
-                <CardHeader>
-                    <CardTitle className="text-white flex items-center gap-2">
-                        <Swords className="w-5 h-5 text-red-400" />
-                        Declare War on {targetNation?.name}
-                    </CardTitle>
-                </CardHeader>
-                <CardContent className="space-y-6">
-                    {feedback && (
-                        <div className={`p-4 rounded-lg flex items-start gap-3 text-sm ${
-                            feedback.type === 'success' ? 'bg-green-500/20 text-green-400 border border-green-500/30' : 'bg-red-500/20 text-red-400 border border-red-500/30'
-                        }`}>
-                            <AlertTriangle className="w-5 h-5 flex-shrink-0 mt-0.5" />
-                            <div>
-                                <div className="font-medium mb-1">
-                                    {feedback.type === 'success' ? 'Success' : 'War Declaration Failed'}
-                                </div>
-                                <div className="whitespace-pre-line">{feedback.message}</div>
-                            </div>
-                        </div>
-                    )}
+              <div className="space-y-2">
+                  <Label htmlFor="warReason" className="text-slate-300">Reason for War (Casus Belli)</Label>
+                  <Textarea
+                      id="warReason"
+                      value={warReason}
+                      onChange={(e) => setWarReason(e.target.value)}
+                      placeholder="Provide a justification for this declaration of war..."
+                      rows={3}
+                      className="bg-slate-700 border-slate-600"
+                      required
+                  />
+                  <p className="text-xs text-slate-500">This will be visible to all nations and recorded in the war logs.</p>
+              </div>
+          </div>
 
-                    <div className="p-4 bg-slate-700/50 rounded-lg">
-                        <h3 className="text-white font-bold mb-3 flex items-center gap-2">
-                            <Target className="w-5 h-5 text-red-400" />
-                            War Declaration Details
-                        </h3>
-                        <div className="grid grid-cols-2 gap-4 text-sm">
-                            <div>
-                                <p className="text-slate-400">Target Nation:</p>
-                                <p className="text-white font-medium">{targetNation?.name}</p>
-                            </div>
-                            <div>
-                                <p className="text-slate-400">Target Leader:</p>
-                                <p className="text-white font-medium">{targetNation?.leader_name}</p>
-                            </div>
-                            <div>
-                                <p className="text-slate-400">Declaration Cost:</p>
-                                <p className="text-green-400 font-medium">${warCost.toLocaleString()}</p>
-                            </div>
-                            <div>
-                                <p className="text-slate-400">Initial Tactical Points:</p>
-                                <p className="text-amber-400 font-medium">{tacticalPointsOnStart}</p>
-                            </div>
-                        </div>
-                    </div>
+          <DialogFooter className="gap-3">
+              <Button
+                  type="button"
+                  variant="outline"
+                  onClick={onClose}
+                  className="border-slate-600 text-slate-300 hover:bg-slate-700"
+              >
+                  Cancel
+              </Button>
+              <Button
+                  type="button"
+                  onClick={handleDeclareWar}
+                  disabled={!warReason.trim() || isDeclaring || isAllianceMember}
+                  className="bg-red-600 hover:bg-red-700"
+              >
+                  {isDeclaring ? (
+                      <>
+                          <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                          Declaring War...
+                      </>
+                  ) : (
+                      <>
+                          <Swords className="mr-2 h-4 w-4" />
+                          Declare War
+                      </>
+                  )}
+              </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
-                    <div className="space-y-2">
-                        <Label htmlFor="warName" className="text-slate-300">War Name</Label>
-                        <Input
-                            id="warName"
-                            value={warName}
-                            onChange={(e) => setWarName(e.target.value)}
-                            placeholder="Enter a name for this conflict..."
-                            className="bg-slate-700 border-slate-600 text-white"
-                            disabled={isLoading}
-                        />
-                        <p className="text-xs text-slate-400">
-                            This name will be used to identify the conflict in battle logs and history.
-                        </p>
-                    </div>
-
-                    <div className="p-4 bg-slate-700/50 rounded-lg">
-                        <h3 className="text-white font-bold mb-3 flex items-center gap-2">
-                            <Shield className="w-5 h-5 text-blue-400" />
-                            Your Nation Status
-                        </h3>
-                        <div className="grid grid-cols-2 gap-4 text-sm">
-                            <div>
-                                <p className="text-slate-400">Treasury:</p>
-                                <p className={`font-medium ${canAffordWar ? 'text-green-400' : 'text-red-400'}`}>
-                                    ${myNation?.treasury?.toLocaleString() || 0}
-                                </p>
-                            </div>
-                            <div>
-                                <p className="text-slate-400">Can Afford War:</p>
-                                <p className={`font-medium ${canAffordWar ? 'text-green-400' : 'text-red-400'}`}>
-                                    {canAffordWar ? 'Yes' : 'No'}
-                                </p>
-                            </div>
-                        </div>
-                    </div>
-
-                    <div className="flex justify-end gap-3">
-                        <Button
-                            variant="outline"
-                            onClick={onClose}
-                            disabled={isLoading}
-                            className="border-slate-600 text-slate-300 hover:bg-slate-700"
-                        >
-                            Cancel
-                        </Button>
-                        <Button
-                            onClick={handleDeclareWar}
-                            disabled={isLoading || !canAffordWar}
-                            className="bg-red-600 hover:bg-red-700 disabled:opacity-50"
-                        >
-                            {isLoading ? (
-                                <>
-                                    <Loader2 className="w-4 h-4 mr-2 animate-spin" />
-                                    Declaring...
-                                </>
-                            ) : (
-                                <>
-                                    <Swords className="w-4 h-4 mr-2" />
-                                    Declare War
-                                </>
-                            )}
-                        </Button>
-                    </div>
-                </CardContent>
-            </Card>
-        </div>
-    );
+      {/* Error Dialog */}
+      <AlertDialog open={showErrorDialog} onOpenChange={setShowErrorDialog}>
+        <AlertDialogContent className="bg-slate-800 border-slate-700">
+          <AlertDialogHeader>
+            <AlertDialogTitle className="text-red-400 flex items-center gap-2">
+              <AlertTriangle className="w-5 h-5" />
+              War Declaration Failed
+            </AlertDialogTitle>
+            <AlertDialogDescription className="text-slate-300">
+              {errorMessage}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogAction 
+              onClick={() => setShowErrorDialog(false)}
+              className="bg-slate-700 hover:bg-slate-600 text-white"
+            >
+              Understood
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+    </>
+  );
 }

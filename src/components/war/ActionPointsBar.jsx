@@ -1,72 +1,51 @@
 import React from 'react';
-import { Progress } from "@/components/ui/progress";
-import { Zap, Battery } from "lucide-react";
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { Progress } from '@/components/ui/progress';
+import { BatteryCharging, Zap } from 'lucide-react';
 
-export default function ActionPointsBar({ currentAP, maxAP, className = "" }) {
-    const percentage = maxAP > 0 ? (currentAP / maxAP) * 100 : 0;
-    const isLow = currentAP <= 1;
-    const isFull = currentAP === maxAP;
-    
+export default function ActionPointsBar({ currentPoints, maxPoints }) {
+    const safeCurrentPoints = currentPoints ?? 0;
+    const safeMaxPoints = maxPoints ?? 10;
+    const percentage = safeMaxPoints > 0 ? (safeCurrentPoints / safeMaxPoints) * 100 : 0;
+    const pointsNeeded = safeMaxPoints - safeCurrentPoints;
+
     return (
-        <div className={`space-y-3 ${className}`}>
-            <div className="flex items-center justify-between">
-                <div className="flex items-center gap-3">
-                    <div className={`p-2 rounded-lg transition-colors duration-300 ${
-                        isFull ? 'bg-green-500/20' : 
-                        isLow ? 'bg-red-500/20' : 
-                        'bg-amber-500/20'
-                    }`}>
-                        <Battery className={`w-5 h-5 transition-colors duration-300 ${
-                            isFull ? 'text-green-400' : 
-                            isLow ? 'text-red-400' : 
-                            'text-amber-400'
-                        }`} />
+        <Card className="bg-slate-800/50 border-slate-700">
+            <CardHeader className="pb-4">
+                <CardTitle className="text-lg text-yellow-400 flex items-center gap-2">
+                    <Zap className="w-5 h-5" />
+                    Your Tactical Points (This War)
+                </CardTitle>
+            </CardHeader>
+            <CardContent className="space-y-4">
+                <div className="flex items-center text-sm text-slate-300">
+                    <BatteryCharging className="w-5 h-5 mr-3 text-green-400" />
+                    <div className="flex-1">
+                        <p className="font-bold text-white">Tactical Energy</p>
+                        <p className="text-xs text-slate-400">Command capacity available</p>
                     </div>
-                    <div>
-                        <span className="text-slate-200 font-semibold">Tactical Energy</span>
-                        <div className="text-xs text-slate-400">Command capacity available</div>
+                    <div className="text-lg font-bold text-white">
+                        {safeCurrentPoints} / {safeMaxPoints} Action Points
                     </div>
                 </div>
-                <div className="text-right">
-                    <div className={`text-2xl font-bold transition-colors duration-300 ${
-                        isFull ? 'text-green-400' : 
-                        isLow ? 'text-red-400' : 
-                        'text-amber-400'
-                    }`}>
-                        {currentAP}
-                        <span className="text-slate-400 text-lg">/{maxAP}</span>
-                    </div>
-                    <div className="text-xs text-slate-400">Action Points</div>
-                </div>
-            </div>
-            
-            <div className="relative">
-                <Progress 
-                    value={percentage} 
-                    className="h-4 bg-slate-700/50 border border-slate-600/50"
-                />
-                {/* Glowing overlay effect */}
-                <div className={`absolute inset-0 rounded-full transition-all duration-500 ${
-                    isFull ? 'bg-gradient-to-r from-green-400/30 to-green-600/30 shadow-lg shadow-green-500/20' :
-                    isLow ? 'bg-gradient-to-r from-red-400/30 to-red-600/30' :
-                    'bg-gradient-to-r from-amber-400/20 to-amber-600/20'
-                } pointer-events-none`} />
+
+                <Progress value={percentage} className="w-full h-3 [&>*]:bg-green-500" />
                 
-                {/* Energy pulse animation when full */}
-                {isFull && (
-                    <div className="absolute inset-0 rounded-full bg-gradient-to-r from-green-400/40 to-green-600/40 animate-pulse" />
-                )}
-            </div>
-            
-            <div className={`text-xs text-center font-medium transition-colors duration-300 ${
-                isFull ? 'text-green-400' : 
-                isLow ? 'text-red-400' : 
-                'text-amber-400'
-            }`}>
-                {currentAP === 0 ? "⚡ No tactical energy remaining" : 
-                 isFull ? "⚡ Full tactical capacity - Ready for operations" : 
-                 `⚡ ${maxAP - currentAP} energy needed for maximum capacity`}
-            </div>
-        </div>
+                <div className="text-xs text-center space-y-1">
+                    {safeCurrentPoints >= safeMaxPoints ? (
+                        <p className="text-green-400 flex items-center justify-center gap-1">
+                            <Zap className="w-3 h-3" /> Full tactical capacity - Ready for operations
+                        </p>
+                    ) : (
+                        <>
+                            <p className="text-yellow-400 flex items-center justify-center gap-1">
+                                <Zap className="w-3 h-3" /> {pointsNeeded} energy needed for maximum capacity
+                            </p>
+                            <p className="text-slate-400">{safeCurrentPoints} / {safeMaxPoints} points available</p>
+                        </>
+                    )}
+                </div>
+            </CardContent>
+        </Card>
     );
 }

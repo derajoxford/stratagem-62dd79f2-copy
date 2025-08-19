@@ -1,12 +1,13 @@
+
 import React, { useState, useEffect } from 'react';
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
-import { 
-  Mail, 
-  UserPlus, 
+import {
+  Mail,
+  UserPlus,
   Clock,
   CheckCircle,
   XCircle,
@@ -33,7 +34,7 @@ export default function AllianceInvitations({ nation, onUpdate }) {
   const [allNations, setAllNations] = useState({});
   const [myAlliance, setMyAlliance] = useState(null);
   const [isLoading, setIsLoading] = useState(true);
-  
+
   // Invitation modal state
   const [showInviteModal, setShowInviteModal] = useState(false);
   const [searchTerm, setSearchTerm] = useState("");
@@ -56,30 +57,30 @@ export default function AllianceInvitations({ nation, onUpdate }) {
 
       // Find user's alliance
       const alliancesData = await Alliance.list();
-      const userAlliance = alliancesData.find(alliance => 
-        alliance.founder_nation_id === nation.id || 
+      const userAlliance = alliancesData.find(alliance =>
+        alliance.founder_nation_id === nation.id ||
         alliance.member_nations.includes(nation.id)
       );
       setMyAlliance(userAlliance);
 
       // Load incoming invitations for this nation
-      const incomingInvites = await AllianceInvitation.filter({ 
-        invited_nation_id: nation.id, 
-        status: "pending" 
+      const incomingInvites = await AllianceInvitation.filter({
+        invited_nation_id: nation.id,
+        status: "pending"
       });
       setIncomingInvitations(incomingInvites);
 
       if (userAlliance) {
         // Load sent invitations from this alliance
-        const sentInvites = await AllianceInvitation.filter({ 
-          alliance_id: userAlliance.id 
+        const sentInvites = await AllianceInvitation.filter({
+          alliance_id: userAlliance.id
         });
         setSentInvitations(sentInvites);
 
         // Load pending applications to this alliance
-        const applications = await AllianceApplication.filter({ 
-          alliance_id: userAlliance.id, 
-          status: "pending" 
+        const applications = await AllianceApplication.filter({
+          alliance_id: userAlliance.id,
+          status: "pending"
         });
         setPendingApplications(applications);
       }
@@ -101,16 +102,21 @@ export default function AllianceInvitations({ nation, onUpdate }) {
         // Add nation to alliance and update alliance
         const invitation = incomingInvitations.find(inv => inv.id === invitationId);
         const alliance = await Alliance.get(invitation.alliance_id);
-        
+
+        const memberNationIds = alliance.member_nations || [];
         await Alliance.update(alliance.id, {
-          member_nations: [...alliance.member_nations, nation.id],
+          member_nations: [...memberNationIds, nation.id],
           member_roles: { ...alliance.member_roles, [nation.id]: 'member' }
         });
 
+        // FIX: Update the nation's own alliance_id record
+        await Nation.update(nation.id, { alliance_id: alliance.id });
+
         onUpdate(); // Refresh parent data
+      } else {
+        loadInvitationData(); // Just refresh local data for decline/expire
       }
 
-      loadInvitationData(); // Refresh local data
     } catch (error) {
       console.error("Error responding to invitation:", error);
     }
@@ -128,16 +134,21 @@ export default function AllianceInvitations({ nation, onUpdate }) {
       if (response === "approved") {
         // Add applicant to alliance
         const application = pendingApplications.find(app => app.id === applicationId);
-        
+        const memberNationIds = myAlliance.member_nations || [];
+
         await Alliance.update(myAlliance.id, {
-          member_nations: [...myAlliance.member_nations, application.applicant_nation_id],
+          member_nations: [...memberNationIds, application.applicant_nation_id],
           member_roles: { ...myAlliance.member_roles, [application.applicant_nation_id]: 'member' }
         });
 
+        // FIX: Update the applicant's nation record
+        await Nation.update(application.applicant_nation_id, { alliance_id: myAlliance.id });
+
         onUpdate(); // Refresh parent data
+      } else {
+        loadInvitationData(); // Just refresh local data for rejection
       }
 
-      loadInvitationData(); // Refresh local data
     } catch (error) {
       console.error("Error responding to application:", error);
     }
@@ -163,10 +174,10 @@ export default function AllianceInvitations({ nation, onUpdate }) {
       setSelectedNation(null);
       setInvitationMessage("");
       setSearchTerm("");
-      
+
       alert(`Invitation sent to ${selectedNation.name}!`);
       loadInvitationData();
-      
+
     } catch (error) {
       console.error("Error sending invitation:", error);
       alert("Failed to send invitation. Please try again.");
@@ -177,7 +188,7 @@ export default function AllianceInvitations({ nation, onUpdate }) {
   const canInvite = myAlliance && ['founder', 'leader', 'officer'].includes(myAlliance.member_roles?.[nation.id]);
   const canReviewApplications = myAlliance && ['founder', 'leader'].includes(myAlliance.member_roles?.[nation.id]);
 
-  const availableNations = Object.values(allNations).filter(n => 
+  const availableNations = Object.values(allNations).filter(n =>
     n.id !== nation.id && // Not self
     !myAlliance?.member_nations.includes(n.id) && // Not already in alliance
     myAlliance?.founder_nation_id !== n.id && // Not alliance founder
@@ -234,9 +245,9 @@ export default function AllianceInvitations({ nation, onUpdate }) {
                         </Badge>
                       )}
                     </div>
-                    
+
                     <p className="text-slate-300 text-sm mb-4">{invitation.invitation_message}</p>
-                    
+
                     <div className="flex justify-between items-center">
                       <span className="text-xs text-slate-500">
                         Expires: {invitation.expires_at ? format(new Date(invitation.expires_at), "PPP") : "Never"}
@@ -303,9 +314,9 @@ export default function AllianceInvitations({ nation, onUpdate }) {
                           </p>
                         </div>
                       </div>
-                      
+
                       <p className="text-slate-300 text-sm mb-4">{application.application_message}</p>
-                      
+
                       <div className="flex justify-end gap-2">
                         <Button
                           size="sm"
@@ -386,7 +397,7 @@ export default function AllianceInvitations({ nation, onUpdate }) {
                           Invited by {inviter?.name} • {format(new Date(invitation.created_date), "MMM d")}
                         </p>
                       </div>
-                      <Badge 
+                      <Badge
                         className={
                           invitation.status === 'pending' ? 'bg-yellow-500/20 text-yellow-400 border-yellow-500/30' :
                           invitation.status === 'accepted' ? 'bg-green-500/20 text-green-400 border-green-500/30' :
@@ -415,7 +426,7 @@ export default function AllianceInvitations({ nation, onUpdate }) {
               Search for and invite a nation to join your alliance.
             </DialogDescription>
           </DialogHeader>
-          
+
           <div className="space-y-4">
             <div>
               <label className="text-sm font-medium text-slate-300 mb-2 block">
@@ -439,8 +450,8 @@ export default function AllianceInvitations({ nation, onUpdate }) {
                     key={nation.id}
                     onClick={() => setSelectedNation(nation)}
                     className={`p-3 rounded-lg cursor-pointer transition-colors ${
-                      selectedNation?.id === nation.id 
-                        ? 'bg-purple-500/20 border border-purple-500/50' 
+                      selectedNation?.id === nation.id
+                        ? 'bg-purple-500/20 border border-purple-500/50'
                         : 'bg-slate-700/50 hover:bg-slate-700'
                     }`}
                   >

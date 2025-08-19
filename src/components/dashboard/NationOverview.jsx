@@ -17,7 +17,7 @@ export default function NationOverview({ nation, onDeleteNation, isDeleting }) {
              {nation.is_blockaded && (
                 <Badge variant="destructive" className="bg-red-900/80 border-red-500/50 text-red-300 animate-pulse">
                     <ShieldBan className="w-4 h-4 mr-2" />
-                    Blockaded
+                    Under Naval Blockade
                 </Badge>
              )}
           </div>

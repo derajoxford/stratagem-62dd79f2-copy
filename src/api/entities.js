@@ -35,6 +35,16 @@ export const CeasefireProposal = base44.entities.CeasefireProposal;
 
 export const MarketSnapshot = base44.entities.MarketSnapshot;
 
+export const MergeProposal = base44.entities.MergeProposal;
+
+export const Message = base44.entities.Message;
+
+export const FinancialTransaction = base44.entities.FinancialTransaction;
+
+export const ResourceTransaction = base44.entities.ResourceTransaction;
+
+export const EnvironmentalEvent = base44.entities.EnvironmentalEvent;
+
 
 
 // auth sdk:

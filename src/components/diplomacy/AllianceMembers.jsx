@@ -1,9 +1,11 @@
+
 import React, { useState, useEffect } from 'react';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Badge } from "@/components/ui/badge";
 import { Alliance, Nation } from "@/api/entities";
-import { Crown, UserCog, Loader2, Users } from 'lucide-react';
+import { Crown, UserCog, Loader2, Users, User } from 'lucide-react';
+import { createPageUrl } from "@/utils";
 
 export default function AllianceMembers({ alliance, currentUserNation, onUpdate }) {
     const [members, setMembers] = useState([]);
@@ -19,8 +21,8 @@ export default function AllianceMembers({ alliance, currentUserNation, onUpdate 
         currentUserName: currentUserNation?.name
     });
 
-    const myRoleKey = alliance?.founder_nation_id === currentUserNation?.id 
-        ? 'founder' 
+    const myRoleKey = alliance?.founder_nation_id === currentUserNation?.id
+        ? 'founder'
         : alliance?.member_roles?.[currentUserNation?.id] || 'member';
 
     const myPermissions = (myRoleKey && alliance?.custom_roles?.[myRoleKey]?.permissions) || {};
@@ -37,7 +39,7 @@ export default function AllianceMembers({ alliance, currentUserNation, onUpdate 
         const fetchMembers = async () => {
             setIsLoading(true);
             console.log('Fetching members for alliance:', alliance?.name);
-            
+
             if (!alliance) {
                 console.log('No alliance provided');
                 setMembers([]);
@@ -54,27 +56,27 @@ export default function AllianceMembers({ alliance, currentUserNation, onUpdate 
                 if (alliance.member_nations && Array.isArray(alliance.member_nations)) {
                     memberIds.push(...alliance.member_nations);
                 }
-                
+
                 console.log('Member IDs to fetch:', memberIds);
-                
+
                 if (memberIds.length === 0) {
                     console.log('No member IDs found');
                     setMembers([]);
                     setIsLoading(false);
                     return;
                 }
-                
+
                 // Remove duplicates
                 const uniqueMemberIds = [...new Set(memberIds)];
-                
+
                 // Fetch all nations
                 const allNations = await Nation.list();
                 console.log('Total nations fetched:', allNations.length);
-                
+
                 // Filter to get member nations
                 const memberNations = allNations.filter(n => uniqueMemberIds.includes(n.id));
                 console.log('Member nations found:', memberNations.map(n => ({id: n.id, name: n.name})));
-                
+
                 setMembers(memberNations);
 
             } catch (error) {
@@ -92,10 +94,10 @@ export default function AllianceMembers({ alliance, currentUserNation, onUpdate 
             console.log('Cannot change role:', { canManageMembers, isFounder: memberId === alliance.founder_nation_id });
             return;
         }
-        
+
         console.log('Changing role for member:', memberId, 'to:', newRoleId);
         setIsUpdatingRole(memberId);
-        
+
         try {
             const updatedMemberRoles = { ...alliance.member_roles, [memberId]: newRoleId };
             await Alliance.update(alliance.id, { member_roles: updatedMemberRoles });
@@ -157,18 +159,27 @@ export default function AllianceMembers({ alliance, currentUserNation, onUpdate 
                             return (
                                 <div key={member.id} className="flex flex-col sm:flex-row items-start sm:items-center justify-between p-4 bg-slate-700/50 rounded-lg gap-3">
                                     <div className="flex items-center gap-3">
-                                        {isFounder && <Crown className="w-5 h-5 text-amber-400" />}
+                                        {member.profile_image_url ? (
+                                            <img src={member.profile_image_url} alt={member.name} className="w-10 h-10 rounded-md object-cover" />
+                                        ) : (
+                                            <div className="w-10 h-10 rounded-md bg-slate-600 flex items-center justify-center">
+                                                <User className="w-5 h-5 text-slate-300" />
+                                            </div>
+                                        )}
                                         <div>
-                                            <h4 className="text-white font-medium">{member.name}</h4>
+                                            <a href={createPageUrl(`PublicNationProfile?nationId=${member.id}`)} target="_blank" rel="noopener noreferrer" className="font-semibold text-white hover:underline">
+                                                {member.name}
+                                            </a>
                                             <p className="text-slate-400 text-sm">Led by {member.leader_name}</p>
                                             <div className="flex items-center gap-2 mt-1">
+                                                {isFounder && <Crown className="w-4 h-4 text-amber-400" />}
                                                 <Badge className={isFounder ? "bg-amber-500/20 text-amber-400 border-amber-500/30" : "bg-blue-500/20 text-blue-400 border-blue-500/30"}>
                                                     {currentRole?.title || 'Unknown Role'}
                                                 </Badge>
                                             </div>
                                         </div>
                                     </div>
-                                    
+
                                     {canManageMembers && !isFounder && (
                                         <div className="flex items-center gap-2 w-full sm:w-auto">
                                             <Select

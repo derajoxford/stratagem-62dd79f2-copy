@@ -1,9 +1,9 @@
 
 import React from 'react';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
-import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Factory, Zap, AlertTriangle } from 'lucide-react';
+import { InputField } from './shared/InputField'; // Import the new shared component
 
 export default function RefinedResourceSettings({ config, onUpdate }) {
     if (!config) return null;
@@ -15,27 +15,6 @@ export default function RefinedResourceSettings({ config, onUpdate }) {
     ];
 
     const refinedResources = ['steel', 'aluminum', 'ammo', 'gasoline'];
-
-    const InputField = ({ label, name, value, onChange, type = "number", step, min, max, description }) => (
-        <div className="space-y-2">
-            <Label htmlFor={name} className="text-slate-300 text-sm">{label}</Label>
-            <Input
-                type={type}
-                id={name}
-                name={name}
-                value={value || (value === 0 ? 0 : '')}
-                onChange={(e) => {
-                    const val = type === 'number' ? (e.target.value === '' ? null : e.target.value) : e.target.value;
-                    onChange(name, val);
-                }}
-                className="bg-slate-700 border-slate-600 text-white"
-                step={step}
-                min={min}
-                max={max}
-            />
-            {description && <p className="text-xs text-slate-400">{description}</p>}
-        </div>
-    );
 
     const getResourceIcon = (resource) => {
         const icons = {
@@ -128,21 +107,20 @@ export default function RefinedResourceSettings({ config, onUpdate }) {
                                     </h4>
                                     <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4">
                                         {availableResources.map(resource => (
-                                            <div key={resource} className="space-y-2">
-                                                <Label className="text-slate-300 text-xs flex items-center gap-1">
-                                                    <span>{getResourceIcon(resource)}</span>
-                                                    {getResourceDisplayName(resource)}
-                                                </Label>
-                                                <Input
-                                                    type="number"
-                                                    name={`refined_resource_recipes.${refinedResource}.input_resources.${resource}`}
-                                                    value={recipe.input_resources?.[resource] || 0}
-                                                    onChange={(e) => onUpdate(`refined_resource_recipes.${refinedResource}.input_resources.${resource}`, e.target.value)}
-                                                    className="bg-slate-700 border-slate-600 text-white text-sm"
-                                                    placeholder="0"
-                                                    min="0"
-                                                />
-                                            </div>
+                                            <InputField
+                                                key={resource}
+                                                label={
+                                                    <span className="flex items-center gap-1 text-xs">
+                                                        <span>{getResourceIcon(resource)}</span>
+                                                        {getResourceDisplayName(resource)}
+                                                    </span>
+                                                }
+                                                name={`refined_resource_recipes.${refinedResource}.input_resources.${resource}`}
+                                                value={recipe.input_resources?.[resource]}
+                                                onChange={onUpdate}
+                                                placeholder="0"
+                                                min="0"
+                                            />
                                         ))}
                                     </div>
                                     <p className="text-xs text-slate-500 mt-2">

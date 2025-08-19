@@ -6,7 +6,8 @@ import { Input } from '@/components/ui/input';
 import { Badge } from '@/components/ui/badge';
 import { Label } from '@/components/ui/label'; // Added Label import
 import { Shield, Plus, Minus, Loader2, AlertTriangle, Users, Ship, Plane, Bomb, Biohazard, DollarSign, Home, Maximize2, ShieldBan } from 'lucide-react';
-import { Nation, Military, Resource } from '@/api/entities';
+import { Nation, Military, Resource, FinancialTransaction, GameState } from '@/api/entities';
+import { ResourceTransaction } from "@/api/entities";
 
 export default function MilitaryUnits({ nation, military, resources, cities, gameConfig, onUpdate }) {
     const [quantities, setQuantities] = useState({}); // Changed from purchaseAmounts
@@ -169,6 +170,11 @@ export default function MilitaryUnits({ nation, military, resources, cities, gam
         setFeedback({ message: '', type: 'info' });
 
         try {
+            const [gameStateData] = await Promise.all([
+                GameState.list().then(res => res[0]) // Assuming GameState.list() returns an array
+            ]);
+            const currentTurn = gameStateData?.current_turn_number || 0;
+
             const totalCost = amount * config.cost;
 
             // Treasury check
@@ -195,22 +201,50 @@ export default function MilitaryUnits({ nation, military, resources, cities, gam
 
             // Update Nation Treasury
             const newTreasury = nation.treasury - totalCost;
-            await Nation.update(nation.id, { treasury: newTreasury });
-
+            
             // Update Military
             const newMilitaryCount = (military[config.type] || 0) + amount;
-            await Military.update(military.id, { [config.type]: newMilitaryCount });
 
-            // Update Resources (deduct materials)
+            // Prepare new resources object and resource transaction promises
             const newResources = { ...resources };
             let resourcesChanged = false;
-            for (const [resource, qty] of Object.entries(config.resourceRequirements)) {
-                newResources[resource] -= amount * qty;
-                resourcesChanged = true;
+            const resourceTransactionPromises = [];
+
+            for (const [resourceType, requiredPerUnit] of Object.entries(config.resourceRequirements)) {
+                if (requiredPerUnit > 0) {
+                    newResources[resourceType] -= amount * requiredPerUnit;
+                    resourcesChanged = true;
+
+                    resourceTransactionPromises.push(
+                        ResourceTransaction.create({
+                            nation_id: nation.id,
+                            resource_type: resourceType,
+                            transaction_type: 'outflow',
+                            category: 'Military',
+                            sub_category: `Purchase: ${amount}x ${config.name}`,
+                            amount: amount * requiredPerUnit,
+                            new_stockpile: newResources[resourceType], // Use the final new stock
+                            turn_number: currentTurn
+                        })
+                    );
+                }
             }
-            if(resourcesChanged) {
-                await Resource.update(resources.id, newResources);
-            }
+            
+            await Promise.all([
+                Nation.update(nation.id, { treasury: newTreasury }),
+                Military.update(military.id, { [config.type]: newMilitaryCount }),
+                resourcesChanged ? Resource.update(resources.id, newResources) : Promise.resolve(), // Only update Resources if changes occurred
+                FinancialTransaction.create({
+                    nation_id: nation.id,
+                    transaction_type: 'outflow',
+                    category: 'Military',
+                    sub_category: `Purchase: ${amount}x ${config.name}`,
+                    amount: totalCost,
+                    new_balance: newTreasury,
+                    turn_number: currentTurn
+                }),
+                ...resourceTransactionPromises // Include the new promises
+            ]);
 
             setFeedback({ message: `Successfully purchased ${amount.toLocaleString()} ${config.name}.`, type: 'success' });
             setQuantities(prev => ({ ...prev, [config.type]: '' }));

@@ -13,7 +13,7 @@ export default function MilitaryPage() {
     const [military, setMilitary] = useState(null);
     const [resources, setResources] = useState(null);
     const [cities, setCities] = useState(null);
-    const [gameConfig, setGameConfig] = useState(null);
+    const [gameConfig, setGameConfig] = useState(null); // This will now hold the parsed object
     const [isLoading, setIsLoading] = useState(true);
     const [showCreateNationModal, setShowCreateNationModal] = useState(false);
 
@@ -27,7 +27,7 @@ export default function MilitaryPage() {
                 const myNation = nations[0];
                 setNation(myNation);
 
-                const [militaryData, resourcesData, citiesData, configData] = await Promise.all([
+                const [militaryData, resourcesData, citiesData, configDataEntities] = await Promise.all([
                     Military.filter({ nation_id: myNation.id }),
                     Resource.filter({ nation_id: myNation.id }),
                     City.filter({ nation_id: myNation.id }),
@@ -43,7 +43,22 @@ export default function MilitaryPage() {
 
                 setResources(resourcesData[0]);
                 setCities(citiesData);
-                setGameConfig(configData[0]);
+                
+                // CRITICAL FIX: Parse gameConfig here before setting it to state
+                if (configDataEntities && configDataEntities.length > 0 && configDataEntities[0].config_data_json) {
+                    try {
+                        setGameConfig(JSON.parse(configDataEntities[0].config_data_json));
+                    } catch (e) {
+                        console.error("MilitaryPage: Failed to parse gameConfig JSON:", e);
+                        // Fallback to defaultGameConfig if parsing fails
+                        const { defaultGameConfig } = await import('@/pages/Admin');
+                        setGameConfig(defaultGameConfig);
+                    }
+                } else {
+                    // If no config entity exists, use defaultGameConfig
+                    const { defaultGameConfig } = await import('@/pages/Admin');
+                    setGameConfig(defaultGameConfig);
+                }
 
             } else {
                 setShowCreateNationModal(true);
@@ -56,7 +71,13 @@ export default function MilitaryPage() {
     }, []);
 
     useEffect(() => {
-        loadData();
+        // Stagger initial load to prevent API rate limiting
+        const randomDelay = Math.random() * 300 + 100; // Random delay between 100-400ms
+        const timer = setTimeout(() => {
+            loadData();
+        }, randomDelay);
+
+        return () => clearTimeout(timer);
     }, [loadData]);
 
     if (isLoading) {

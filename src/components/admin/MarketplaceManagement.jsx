@@ -1,23 +1,38 @@
+
 import React, { useState, useEffect } from 'react';
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Badge } from "@/components/ui/badge";
-import { MarketListing, BuyOrder, Nation } from "@/api/entities";
-import { Store } from "lucide-react";
+import { Loader2, Trash2, Store, ShoppingCart, Ban } from 'lucide-react';
+import { MarketListing, BuyOrder, Nation, GameState, FinancialTransaction } from '@/api/entities';
 
 export default function MarketplaceManagement() {
     const [listings, setListings] = useState([]);
     const [buyOrders, setBuyOrders] = useState([]);
-    const [nations, setNations] = useState({});
+    const [nations, setNations] = useState({}); // For display (id to name)
+    const [allNations, setAllNations] = useState([]); // For finding nation objects
     const [isLoading, setIsLoading] = useState(true);
-    const [isDeleting, setIsDeleting] = useState({});
+    const [isProcessing, setIsProcessing] = useState({}); // Used for both delete and cancel operations
     const [feedback, setFeedback] = useState(null);
+    const [gameState, setGameState] = useState(null);
 
     useEffect(() => {
-        loadMarketplaceData();
+        loadMarketData();
+        const fetchGameState = async () => {
+            try {
+                const states = await GameState.list();
+                if (states.length > 0) {
+                    setGameState(states[0]);
+                }
+            } catch (err) {
+                console.error("Failed to fetch game state:", err);
+            }
+        };
+        fetchGameState();
     }, []);
 
-    const loadMarketplaceData = async () => {
+    const loadMarketData = async () => {
         setIsLoading(true);
         try {
             const [listingsData, ordersData, nationsData] = await Promise.all([
@@ -30,6 +45,7 @@ export default function MarketplaceManagement() {
             const nationMap = {};
             nationsData.forEach(n => { nationMap[n.id] = n.name; });
             setNations(nationMap);
+            setAllNations(nationsData); // Store full nation objects
         } catch (error) {
             setFeedback({ type: 'error', message: 'Failed to load marketplace data.' });
         }
@@ -37,27 +53,27 @@ export default function MarketplaceManagement() {
     };
 
     const handleDeleteListing = async (listingId) => {
-        setIsDeleting(prev => ({ ...prev, [listingId]: true }));
+        setIsProcessing(prev => ({ ...prev, [listingId]: true }));
         try {
             await MarketListing.delete(listingId);
             setFeedback({ type: 'success', message: 'Market listing deleted.' });
-            loadMarketplaceData();
+            loadMarketData();
         } catch (error) {
             setFeedback({ type: 'error', message: 'Failed to delete listing.' });
         }
-        setIsDeleting(prev => ({ ...prev, [listingId]: false }));
+        setIsProcessing(prev => ({ ...prev, [listingId]: false }));
     };
 
     const handleDeleteBuyOrder = async (orderId) => {
-        setIsDeleting(prev => ({ ...prev, [orderId]: true }));
+        setIsProcessing(prev => ({ ...prev, [orderId]: true }));
         try {
             await BuyOrder.delete(orderId);
             setFeedback({ type: 'success', message: 'Buy order deleted.' });
-            loadMarketplaceData();
+            loadMarketData();
         } catch (error) {
             setFeedback({ type: 'error', message: 'Failed to delete buy order.' });
         }
-        setIsDeleting(prev => ({ ...prev, [orderId]: false }));
+        setIsProcessing(prev => ({ ...prev, [orderId]: false }));
     };
 
     const handleClearAllListings = async () => {
@@ -67,7 +83,7 @@ export default function MarketplaceManagement() {
             const deletePromises = listings.map(listing => MarketListing.delete(listing.id));
             await Promise.all(deletePromises);
             setFeedback({ type: 'success', message: `Deleted ${listings.length} market listings.` });
-            loadMarketplaceData();
+            loadMarketData();
         } catch (error) {
             setFeedback({ type: 'error', message: 'Failed to clear all listings.' });
         }
@@ -81,11 +97,50 @@ export default function MarketplaceManagement() {
             const deletePromises = buyOrders.map(order => BuyOrder.delete(order.id));
             await Promise.all(deletePromises);
             setFeedback({ type: 'success', message: `Deleted ${buyOrders.length} buy orders.` });
-            loadMarketplaceData();
+            loadMarketData();
         } catch (error) {
             setFeedback({ type: 'error', message: 'Failed to clear all orders.' });
         }
         setIsLoading(false);
+    };
+
+    const handleCancelBuyOrder = async (order) => {
+        if (!window.confirm(`Are you sure you want to cancel this buy order for ${order.quantity} ${order.resource_type}? The funds will be returned to the buyer.`)) {
+            return;
+        }
+        setIsProcessing(prev => ({ ...prev, [order.id]: true }));
+        try {
+            const buyerNation = allNations.find(n => n.id === order.buyer_nation_id);
+            if (!buyerNation) {
+                throw new Error("Buyer nation not found.");
+            }
+
+            const currentTurn = gameState?.current_turn_number || 0;
+            const orderBudget = order.quantity * order.max_price_per_unit; // Calculate total budget
+            const newTreasury = buyerNation.treasury + orderBudget;
+
+            await Promise.all([
+                Nation.update(buyerNation.id, { treasury: newTreasury }),
+                BuyOrder.update(order.id, { status: 'cancelled' }),
+                FinancialTransaction.create({
+                    nation_id: buyerNation.id,
+                    transaction_type: 'inflow',
+                    category: 'Market Refund',
+                    sub_category: `Buy Order Cancelled (${order.resource_type})`,
+                    amount: orderBudget,
+                    new_balance: newTreasury,
+                    related_entity_id: order.id,
+                    turn_number: currentTurn,
+                })
+            ]);
+
+            setFeedback({ type: 'success', message: 'Buy order cancelled and funds returned.' });
+            loadMarketData();
+        } catch (error) {
+            console.error("Failed to cancel buy order:", error);
+            setFeedback({ type: 'error', message: `Failed to cancel order: ${error.message}` });
+        }
+        setIsProcessing(prev => ({ ...prev, [order.id]: false }));
     };
 
     if (isLoading) return <p className="text-slate-400">Loading marketplace data...</p>;
@@ -107,7 +162,9 @@ export default function MarketplaceManagement() {
                                 <div key={listing.id} className="p-3 bg-slate-700/50 rounded-lg">
                                     <div className="flex justify-between items-start mb-2">
                                         <div><span className="text-white font-medium capitalize">{listing.resource_type}</span><Badge className={`ml-2 ${listing.status === 'active' ? 'bg-green-500/20 text-green-400' : 'bg-slate-500/20 text-slate-400'}`}>{listing.status}</Badge></div>
-                                        <Button onClick={() => handleDeleteListing(listing.id)} disabled={isDeleting[listing.id]} variant="destructive" size="sm">{isDeleting[listing.id] ? "..." : "Delete"}</Button>
+                                        <Button onClick={() => handleDeleteListing(listing.id)} disabled={isProcessing[listing.id]} variant="destructive" size="sm">
+                                            {isProcessing[listing.id] ? <Loader2 className="h-4 w-4 animate-spin" /> : <Trash2 className="h-4 w-4" />}
+                                        </Button>
                                     </div>
                                     <div className="text-sm text-slate-400">
                                         <div>Seller: {nations[listing.seller_nation_id] || 'Unknown'}</div>
@@ -123,8 +180,21 @@ export default function MarketplaceManagement() {
                             {buyOrders.length === 0 ? <p className="text-slate-400 text-sm">No buy orders found.</p> : buyOrders.map((order) => (
                                 <div key={order.id} className="p-3 bg-slate-700/50 rounded-lg">
                                     <div className="flex justify-between items-start mb-2">
-                                        <div><span className="text-white font-medium capitalize">{order.resource_type}</span><Badge className={`ml-2 ${order.status === 'active' ? 'bg-blue-500/20 text-blue-400' : 'bg-slate-500/20 text-slate-400'}`}>{order.status}</Badge></div>
-                                        <Button onClick={() => handleDeleteBuyOrder(order.id)} disabled={isDeleting[order.id]} variant="destructive" size="sm">{isDeleting[order.id] ? "..." : "Delete"}</Button>
+                                        <div>
+                                            <span className="text-white font-medium capitalize">{order.resource_type}</span>
+                                            <Badge className={`ml-2 ${order.status === 'active' ? 'bg-blue-500/20 text-blue-400' : 'bg-slate-500/20 text-slate-400'}`}>{order.status}</Badge>
+                                        </div>
+                                        <div className="flex gap-2">
+                                            {order.status === 'active' && (
+                                                <Button onClick={() => handleCancelBuyOrder(order)} disabled={isProcessing[order.id]} variant="outline" size="sm" className="bg-blue-600/20 text-blue-400 hover:bg-blue-600/30">
+                                                    {isProcessing[order.id] ? <Loader2 className="h-4 w-4 animate-spin" /> : <Ban className="w-4 h-4 mr-1" />}
+                                                    Cancel
+                                                </Button>
+                                            )}
+                                            <Button onClick={() => handleDeleteBuyOrder(order.id)} disabled={isProcessing[order.id]} variant="destructive" size="sm">
+                                                {isProcessing[order.id] ? <Loader2 className="h-4 w-4 animate-spin" /> : <Trash2 className="w-4 h-4" />}
+                                            </Button>
+                                        </div>
                                     </div>
                                     <div className="text-sm text-slate-400">
                                         <div>Buyer: {nations[order.buyer_nation_id] || 'Unknown'}</div>

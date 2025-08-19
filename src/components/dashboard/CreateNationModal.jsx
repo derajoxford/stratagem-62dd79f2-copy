@@ -1,3 +1,4 @@
+
 import React, { useState } from "react";
 import {
   Dialog,
@@ -9,8 +10,9 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Nation, Military, Resource, User, GameState, GameConfig } from "@/api/entities";
+import { Nation, Military, Resource, User, GameState, GameConfig, City } from "@/api/entities";
 import { Globe, Loader2 } from "lucide-react";
+// defaultGameConfig will be dynamically imported inside handleCreateNation now.
 
 const governmentTypes = [
   { value: "democracy", label: "Democracy" },
@@ -46,7 +48,13 @@ export default function CreateNationModal({ onNationCreated }) {
 
       if (gameConfigList.length === 0) {
         setFeedback("Creating game configuration...");
-        await GameConfig.create({});
+        // Use the new flat storage approach for GameConfig
+        const { defaultGameConfig } = await import('@/pages/Admin');
+        await GameConfig.create({
+          config_data_json: JSON.stringify(defaultGameConfig),
+          config_version: "1.0",
+          last_updated_by: currentUser.email
+        });
       }
 
       if (gameStateList.length === 0) {
@@ -57,26 +65,58 @@ export default function CreateNationModal({ onNationCreated }) {
       }
 
       setFeedback("Establishing your nation...");
-      
-      // Create the nation - the created_by field should be set automatically by the system
+
+      // Create the nation, explicitly setting the created_by field with the user's email
       const newNation = await Nation.create({
         name: name,
         leader_name: leaderName,
         government_type: governmentType,
-        active: true // Ensure the nation is marked as active
+        created_by: currentUser.email,
+        active: true,
+        population: 50000,
+        territory: 100,
+        cities: 1,
       });
 
       console.log("New nation created:", newNation);
 
       setFeedback("Deploying initial forces and resources...");
-      await Promise.all([
-        Resource.create({ nation_id: newNation.id }),
-        Military.create({ nation_id: newNation.id })
-      ]);
+      const resourcePromise = Resource.create({ nation_id: newNation.id });
+      const militaryPromise = Military.create({ nation_id: newNation.id });
+
+      setFeedback("Establishing your capital city...");
+      const initialCityPopulation = 50000;
+      const initialCityLand = 100;
+
+      // CRITICAL FIX: Explicitly define all infrastructure as 0 to override backend defaults.
+      const cityPayload = {
+          nation_id: newNation.id,
+          name: "Capital City",
+          population: initialCityPopulation,
+          land_area: initialCityLand,
+          infrastructure_slots: 0,
+          happiness: 75,
+          income_per_turn: 5000,
+          infrastructure: {
+              banks: 0, factories: 0, shopping_malls: 0, corporate_offices: 0, logistics_hubs: 0,
+              hospitals: 0, schools: 0,
+              coal_power_plants: 0, nuclear_power_plants: 0, uranium_mines: 0, coal_mines: 0, iron_mines: 0,
+              steel_mills: 0, aluminum_smelters: 0, bauxite_mines: 0, oil_wells: 0, oil_refineries: 0,
+              farms: 0, copper_mines: 0, gold_mines: 0, diamond_mines: 0, military_bases: 0,
+              ground_armaments: 0, airports: 0, seaports: 0, forestry: 0, recycling_center: 0,
+              stormwater_management: 0, public_transit: 0, ev_incentives: 0,
+              ammunition_factories: 0, bomb_factories: 0, high_energy_weapons_center: 0
+          },
+          daily_production: {}
+      };
+
+      console.log("Payload for Capital City.create:", cityPayload);
+      const cityPromise = City.create(cityPayload);
+
+      await Promise.all([resourcePromise, militaryPromise, cityPromise]);
 
       setFeedback("Nation successfully established!");
-      
-      // Wait a moment then call the callback
+
       setTimeout(() => {
         onNationCreated();
       }, 1000);
@@ -97,7 +137,7 @@ export default function CreateNationModal({ onNationCreated }) {
             Establish Your Nation
           </DialogTitle>
         </DialogHeader>
-        
+
         <form onSubmit={handleCreateNation} className="space-y-6">
           <div className="space-y-2">
             <Label htmlFor="nationName" className="text-slate-300">Nation Name</Label>
@@ -144,7 +184,7 @@ export default function CreateNationModal({ onNationCreated }) {
               </SelectContent>
             </Select>
           </div>
-          
+
           <div className="flex justify-end gap-3">
             <Button
               type="submit"

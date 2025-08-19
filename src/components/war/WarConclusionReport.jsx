@@ -1,197 +1,232 @@
+import React from 'react';
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
+import { Separator } from "@/components/ui/separator";
+import { 
+  Trophy, 
+  Shield, 
+  Skull,
+  X,
+  Scroll,
+  Sword,
+  Swords
+} from "lucide-react";
 
-import React, { useState, useEffect } from 'react';
-import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
-import { Button } from '@/components/ui/button';
-import { Badge } from '@/components/ui/badge';
-import { Nation, BattleLog as BattleLogEntity } from '@/api/entities';
-import { Trophy, X, Loader2, DollarSign, Crown, Package } from 'lucide-react';
+export default function WarConclusionReport({ war, myNation, opponentNation, onClose }) {
+  if (!war || !myNation) return null;
 
-export default function WarConclusionReport({ war, onReturn }) {
-    const [warDetails, setWarDetails] = useState(null);
-    const [lootSummary, setLootSummary] = useState(null);
-    const [isLoading, setIsLoading] = useState(true);
+  const isVictory = (war.status === 'attacker_victory' && war.attacker_nation_id === myNation.id) ||
+                   (war.status === 'defender_victory' && war.defender_nation_id === myNation.id);
+  
+  // Helper to determine if my nation was the attacker or defender
+  const isMyNationAttacker = war.attacker_nation_id === myNation.id;
 
-    useEffect(() => {
-        if (war?.id) {
-            loadWarDetails();
-        }
-    }, [war]);
+  // Helper functions based on new outline requirements
+  const getStatusIcon = (status) => {
+    const isAttackerVictory = status === 'attacker_victory';
+    const isDefenderVictory = status === 'defender_victory';
 
-    const loadWarDetails = async () => {
-        setIsLoading(true);
-        try {
-            // Fetch attacker, defender, and battle logs in parallel
-            const [attackerData, defenderData, battleLogsData] = await Promise.all([
-                Nation.get(war.attacker_nation_id),
-                Nation.get(war.defender_nation_id),
-                BattleLogEntity.filter({ war_id: war.id })
-            ]);
-
-            const battleLogs = battleLogsData || []; // Ensure battleLogs is an array to prevent reduce errors
-
-            setWarDetails({
-                attacker: attackerData,
-                defender: defenderData
-            });
-
-            // Calculate loot summary from the fetched battle logs
-            const totalPerBattleLoot = battleLogs.reduce((sum, log) => sum + (log.loot_gained || 0), 0);
-            const totalInfrastructureDestroyed = battleLogs.reduce((sum, log) => sum + (log.infrastructure_value_destroyed || 0), 0);
-            const totalCivilianCasualties = battleLogs.reduce((sum, log) => sum + (log.civilian_casualties || 0), 0);
-
-            setLootSummary({
-                totalPerBattleLoot,
-                totalInfrastructureDestroyed,
-                totalCivilianCasualties,
-                totalBattles: battleLogs.length
-            });
-        } catch (error) {
-            console.error("Failed to load war details:", error);
-        }
-        setIsLoading(false);
-    };
-
-    if (isLoading || !warDetails || !lootSummary) { // Ensure lootSummary is also loaded
-        return (
-            <div className="fixed inset-0 bg-black/60 flex items-center justify-center z-50">
-                <Card className="w-full max-w-2xl bg-slate-900 border-slate-700">
-                    <CardContent className="p-8 text-center">
-                        <Loader2 className="w-8 h-8 animate-spin mx-auto text-blue-400" />
-                        <p className="text-slate-400 mt-4">Loading war conclusion report...</p>
-                    </CardContent>
-                </Card>
-            </div>
-        );
+    if ((isAttackerVictory && isMyNationAttacker) || (isDefenderVictory && !isMyNationAttacker)) {
+        return <Trophy className="w-6 h-6 text-amber-400" />;
+    } else if ((isDefenderVictory && isMyNationAttacker) || (isAttackerVictory && !isMyNationAttacker)) {
+        return <Skull className="w-6 h-6 text-red-400" />;
+    } else {
+        // Handle cases like 'stalemate' or 'white_peace' if applicable
+        return <Swords className="w-6 h-6 text-slate-400" />;
     }
+  };
 
-    const isAttackerVictory = war.status === 'attacker_victory';
-    const winner = isAttackerVictory ? warDetails.attacker : warDetails.defender;
-    const loser = isAttackerVictory ? warDetails.defender : warDetails.attacker;
-    const loot = war.war_conclusion_loot; // Access the new loot data
+  const getStatusTitle = (status) => {
+    const isAttackerVictory = status === 'attacker_victory';
+    const isDefenderVictory = status === 'defender_victory';
 
-    return (
-        <div className="fixed inset-0 bg-black/60 flex items-center justify-center z-50 p-4">
-            <Card className="w-full max-w-4xl bg-slate-900 border-slate-700 max-h-[90vh] overflow-y-auto">
-                <CardHeader className="pb-4">
-                    <div className="flex justify-between items-start">
-                        <div>
-                            <CardTitle className="text-2xl font-bold text-white flex items-center gap-3">
-                                <Trophy className={`w-8 h-8 ${isAttackerVictory ? 'text-green-400' : 'text-blue-400'}`} />
-                                {winner?.name ? `${winner.name} Victorious` : 'War Concluded'}
-                            </CardTitle>
-                            <CardDescription className="text-slate-400 mt-2">
-                                {war.war_name || `${warDetails.attacker?.name || 'Nation'} vs ${warDetails.defender?.name || 'Nation'}`}
-                            </CardDescription>
-                        </div>
-                        <Button variant="ghost" onClick={onReturn} className="text-slate-400 hover:text-white">
-                            <X className="w-5 h-5" />
-                        </Button>
+    if ((isAttackerVictory && isMyNationAttacker) || (isDefenderVictory && !isMyNationAttacker)) {
+        return 'VICTORY!';
+    } else if ((isDefenderVictory && isMyNationAttacker) || (isAttackerVictory && !isMyNationAttacker)) {
+        return 'DEFEAT';
+    } else if (status === 'stalemate') {
+        return 'STALEMATE';
+    } else if (status === 'white_peace') {
+        return 'WHITE PEACE';
+    }
+    return 'WAR CONCLUDED';
+  };
+
+  const getWarDuration = () => {
+    const warDurationDays = war.end_date && war.start_date ? 
+      Math.ceil((new Date(war.end_date) - new Date(war.start_date)) / (1000 * 60 * 60 * 24)) : 0;
+    
+    if (warDurationDays > 0) {
+      return `${warDurationDays} day${warDurationDays !== 1 ? 's' : ''}`;
+    }
+    return 'Less than 1 day';
+  };
+
+  const hasResourceLoot = () => {
+    return war.war_conclusion_loot?.resources_looted && 
+           Object.values(war.war_conclusion_loot.resources_looted).some(amount => amount > 0);
+  };
+
+  const getStatusMessage = () => {
+    const commonPrefix = "The conflict between ";
+    const myNationName = myNation.name;
+    const opponentNationName = opponentNation?.name || 'Unknown Nation';
+
+    let attackerName = war.attacker_nation_id === myNation.id ? myNationName : opponentNationName;
+    let defenderName = war.defender_nation_id === myNation.id ? myNationName : opponentNationName;
+    
+    if (war.status === 'attacker_victory') {
+        return `${commonPrefix}${attackerName} and ${defenderName} has concluded with a decisive victory for the attacker.`;
+    } else if (war.status === 'defender_victory') {
+        return `${commonPrefix}${attackerName} and ${defenderName} has concluded with a decisive victory for the defender.`;
+    } else if (status === 'stalemate') {
+        return `${commonPrefix}${attackerName} and ${defenderName} has ended in a stalemate. Neither side gained significant ground.`;
+    } else if (status === 'white_peace') {
+        return `${commonPrefix}${attackerName} and ${defenderName} has concluded in a white peace, with no territory or resources changing hands.`;
+    }
+    return 'The war has concluded.';
+  };
+
+  return (
+    <div className="fixed inset-0 bg-black/80 backdrop-blur-sm flex items-center justify-center z-50 p-4">
+      <Card className="bg-slate-800/95 border-amber-500/50 shadow-2xl glow-effect max-w-2xl w-full max-h-screen overflow-y-auto">
+        <CardHeader className="border-b border-amber-500/30 bg-gradient-to-r from-amber-900/30 to-red-900/30 flex-shrink-0">
+          <div className="flex justify-between items-center">
+            <div>
+              <CardTitle className="text-2xl font-bold text-amber-400 flex items-center gap-2">
+                {getStatusIcon(war.status)}
+                {getStatusTitle(war.status)}
+              </CardTitle>
+              <p className="text-slate-300 text-lg">{war.war_name || 'Unnamed Conflict'}</p>
+            </div>
+            <Button
+              variant="ghost"
+              size="icon"
+              onClick={onClose}
+              className="text-slate-400 hover:text-white hover:bg-slate-700/50"
+            >
+              <X className="w-6 h-6" />
+            </Button>
+          </div>
+        </CardHeader>
+
+        <CardContent className="space-y-6 p-6">
+          {/* War Summary */}
+          <div className="bg-slate-700/50 rounded-lg p-4">
+            <h3 className="text-white font-semibold mb-3 flex items-center gap-2">
+              <Scroll className="w-5 h-5 text-blue-400" />
+              War Summary
+            </h3>
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-sm">
+              <div>
+                <span className="text-slate-400">Duration:</span>
+                <span className="text-white ml-2 font-medium">{getWarDuration()}</span>
+              </div>
+              <div>
+                <span className="text-slate-400">Total Battles:</span>
+                <span className="text-white ml-2 font-medium">{war.total_battles || 0}</span>
+              </div>
+              <div className="col-span-1 md:col-span-2">
+                <span className="text-slate-400">Final Resistance:</span>
+                <span className="text-white ml-2 font-medium">
+                  Attacker: {war.attacker_resistance_points || 0} | Defender: {war.defender_resistance_points || 0}
+                </span>
+              </div>
+            </div>
+          </div>
+
+          {/* Participants */}
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div className="bg-slate-700/50 rounded-lg p-4">
+              <h4 className="text-red-400 font-semibold mb-2 flex items-center gap-2">
+                <Sword className="w-4 h-4" />
+                Attacker
+              </h4>
+              <p className="text-white font-medium">
+                {myNation?.id === war.attacker_nation_id ? myNation.name : opponentNation?.name || 'Unknown'}
+              </p>
+              <p className="text-slate-400 text-sm">
+                Casualties: {(war.total_casualties_attacker || 0).toLocaleString()}
+              </p>
+            </div>
+            <div className="bg-slate-700/50 rounded-lg p-4">
+              <h4 className="text-blue-400 font-semibold mb-2 flex items-center gap-2">
+                <Shield className="w-4 h-4" />
+                Defender
+              </h4>
+              <p className="text-white font-medium">
+                {myNation?.id === war.defender_nation_id ? myNation.name : opponentNation?.name || 'Unknown'}
+              </p>
+              <p className="text-slate-400 text-sm">
+                Casualties: {(war.total_casualties_defender || 0).toLocaleString()}
+              </p>
+            </div>
+          </div>
+
+          {/* War Spoils */}
+          {war.war_conclusion_loot && (war.war_conclusion_loot.cash_looted > 0 || war.war_conclusion_loot.alliance_cash_looted > 0 || hasResourceLoot()) && (
+            <div className="bg-gradient-to-r from-amber-500/10 to-yellow-500/10 border border-amber-500/30 rounded-lg p-4">
+              <h3 className="text-amber-400 font-semibold mb-3 flex items-center gap-2">
+                <Trophy className="w-5 h-5" />
+                War Spoils
+              </h3>
+              <div className="space-y-3">
+                {war.war_conclusion_loot.cash_looted > 0 && (
+                  <div className="flex items-center justify-between">
+                    <span className="text-slate-300">Cash Looted:</span>
+                    <span className="text-green-400 font-bold">
+                      ${(war.war_conclusion_loot.cash_looted).toLocaleString()}
+                    </span>
+                  </div>
+                )}
+                
+                {war.war_conclusion_loot.alliance_cash_looted > 0 && (
+                  <div className="flex items-center justify-between">
+                    <span className="text-slate-300">Alliance Funds Looted:</span>
+                    <span className="text-purple-400 font-bold">
+                      ${(war.war_conclusion_loot.alliance_cash_looted).toLocaleString()}
+                    </span>
+                  </div>
+                )}
+
+                {hasResourceLoot() && (
+                  <div>
+                    <span className="text-slate-300 block mb-2">Resources Looted:</span>
+                    <div className="grid grid-cols-2 md:grid-cols-3 gap-2">
+                      {Object.entries(war.war_conclusion_loot.resources_looted || {}).map(([resource, amount]) => (
+                        amount > 0 && (
+                          <div key={resource} className="flex justify-between text-sm">
+                            <span className="text-slate-400 capitalize">{resource}:</span>
+                            <span className="text-blue-400 font-medium">{amount.toLocaleString()}</span>
+                          </div>
+                        )
+                      ))}
                     </div>
-                </CardHeader>
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
 
-                <CardContent className="space-y-6">
-                    {/* War Outcome Summary */}
-                    <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                        <div className={`p-4 rounded-lg border-2 ${isAttackerVictory ? 'border-green-500/30 bg-green-500/10' : 'border-red-500/30 bg-red-500/10'}`}>
-                            <div className="flex items-center gap-3 mb-2">
-                                <Crown className={`w-6 h-6 ${isAttackerVictory ? 'text-green-400' : 'text-slate-400'}`} />
-                                <div>
-                                    <h3 className="font-bold text-white">{warDetails.attacker?.name || 'Attacker'}</h3>
-                                    <p className="text-sm text-slate-400">Attacker</p>
-                                </div>
-                            </div>
-                            <div className="text-sm text-slate-300">
-                                <p>Final Resistance: {war.attacker_resistance_points}</p>
-                                {isAttackerVictory && <Badge className="mt-2 bg-green-500/20 text-green-400">VICTOR</Badge>}
-                            </div>
-                        </div>
+          {/* Status-specific message */}
+          <div className="bg-slate-700/50 rounded-lg p-4">
+            <p className="text-slate-300 text-center">
+              {getStatusMessage()}
+            </p>
+          </div>
 
-                        <div className={`p-4 rounded-lg border-2 ${!isAttackerVictory ? 'border-green-500/30 bg-green-500/10' : 'border-red-500/30 bg-red-500/10'}`}>
-                            <div className="flex items-center gap-3 mb-2">
-                                <Crown className={`w-6 h-6 ${!isAttackerVictory ? 'text-green-400' : 'text-slate-400'}`} />
-                                <div>
-                                    <h3 className="font-bold text-white">{warDetails.defender?.name || 'Defender'}</h3>
-                                    <p className="text-sm text-slate-400">Defender</p>
-                                </div>
-                            </div>
-                            <div className="text-sm text-slate-300">
-                                <p>Final Resistance: {war.defender_resistance_points}</p>
-                                {!isAttackerVictory && <Badge className="mt-2 bg-green-500/20 text-green-400">VICTOR</Badge>}
-                            </div>
-                        </div>
-                    </div>
-
-                    <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                        {/* Battle Summary */}
-                        <Card className="bg-slate-800/80 border-slate-600">
-                            <CardHeader>
-                                <CardTitle className="text-lg text-blue-400">Battle Summary</CardTitle>
-                            </CardHeader>
-                            <CardContent className="space-y-2 text-sm">
-                                <div className="flex justify-between"><span>Total Battles:</span> <span className="font-medium text-white">{lootSummary.totalBattles}</span></div>
-                                <div className="flex justify-between"><span>Total Per-Battle Loot:</span> <span className="font-medium text-green-400">${(lootSummary.totalPerBattleLoot || 0).toLocaleString()}</span></div>
-                                <div className="flex justify-between"><span>Infrastructure Destroyed:</span> <span className="font-medium text-orange-400">${(lootSummary.totalInfrastructureDestroyed || 0).toLocaleString()}</span></div>
-                                <div className="flex justify-between"><span>Civilian Casualties:</span> <span className="font-medium text-red-400">{(lootSummary.totalCivilianCasualties || 0).toLocaleString()}</span></div>
-                            </CardContent>
-                        </Card>
-
-                        {/* War Conclusion Spoils */}
-                        <Card className="bg-slate-800/80 border-slate-600">
-                            <CardHeader>
-                                <CardTitle className="text-lg text-amber-400 flex items-center gap-2">
-                                    <Crown className="w-5 h-5" />
-                                    War Conclusion Spoils
-                                </CardTitle>
-                            </CardHeader>
-                            <CardContent className="space-y-3 text-sm">
-                                {loot ? (
-                                    <>
-                                        <p className="text-slate-300 pb-2">
-                                            {winner.name} has received the following spoils from {loser.name}:
-                                        </p>
-                                        {loot.cash_looted > 0 && (
-                                            <div className="flex justify-between items-center p-2 bg-slate-700/50 rounded-md">
-                                                <span className="text-slate-300 flex items-center gap-2"><DollarSign className="w-4 h-4 text-green-400" />Treasury Looted:</span>
-                                                <span className="font-bold text-green-400">
-                                                    ${(loot.cash_looted || 0).toLocaleString()}
-                                                    <span className="text-xs text-slate-400 font-normal ml-2">({(loot.cash_loot_percent_roll || 0).toFixed(2)}% roll)</span>
-                                                </span>
-                                            </div>
-                                        )}
-                                        {Object.keys(loot.resources_looted || {}).length > 0 && (
-                                            <div className="p-2 bg-slate-700/50 rounded-md">
-                                                <div className="flex justify-between items-center mb-2">
-                                                    <span className="text-slate-300 flex items-center gap-2"><Package className="w-4 h-4 text-blue-400" />Resources Looted:</span>
-                                                    <span className="text-xs text-slate-400 font-normal">({(loot.resource_loot_percent_roll || 0).toFixed(2)}% roll)</span>
-                                                </div>
-                                                <div className="grid grid-cols-2 md:grid-cols-3 gap-x-4 gap-y-1 text-xs">
-                                                    {Object.entries(loot.resources_looted).map(([resource, amount]) => (
-                                                        <div key={resource} className="text-slate-400">
-                                                            <span className="capitalize">{resource}: </span>
-                                                            <span className="font-medium text-white">{(amount || 0).toLocaleString()}</span>
-                                                        </div>
-                                                    ))}
-                                                </div>
-                                            </div>
-                                        )}
-                                        {loot.cash_looted === 0 && Object.keys(loot.resources_looted || {}).length === 0 && (
-                                            <p className="text-slate-500 text-center py-2">No significant spoils of war were claimed.</p>
-                                        )}
-                                    </>
-                                ) : (
-                                    <p className="text-slate-500 text-center py-2">Loot details are not available for this war.</p>
-                                )}
-                            </CardContent>
-                        </Card>
-                    </div>
-
-                    <div className="flex justify-end pt-4 border-t border-slate-700">
-                        <Button onClick={onReturn} className="bg-blue-600 hover:bg-blue-700">
-                            Close Report
-                        </Button>
-                    </div>
-                </CardContent>
-            </Card>
-        </div>
-    );
+          {/* Close Button */}
+          <div className="flex justify-center pt-4">
+            <Button 
+              onClick={onClose}
+              className="bg-amber-600 hover:bg-amber-700 text-white px-8 py-2"
+            >
+              Close Report
+            </Button>
+          </div>
+        </CardContent>
+      </Card>
+    </div>
+  );
 }

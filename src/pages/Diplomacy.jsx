@@ -1,3 +1,4 @@
+
 import React, { useState, useEffect } from "react";
 import { 
   Alliance, 
@@ -12,11 +13,12 @@ import {
   Crown, 
   Shield, 
   Globe,
-  UserPlus,
   Star,
   UserCog,
   Handshake,
-  Mail
+  Mail,
+  Search, // New import for tab icon
+  Plus // New import for tab icon
 } from "lucide-react";
 
 import AllianceDirectory from "../components/diplomacy/AllianceDirectory";
@@ -26,6 +28,7 @@ import AllianceInvitations from "../components/diplomacy/AllianceInvitations";
 import RoleManagement from "../components/diplomacy/RoleManagement";
 import TreatyManagement from "../components/diplomacy/TreatyManagement";
 import AllianceMembers from "../components/diplomacy/AllianceMembers";
+import MergeProposals from '../components/diplomacy/MergeProposals'; // New component import
 
 export default function DiplomacyPage() {
   const [nation, setNation] = useState(null);
@@ -34,32 +37,61 @@ export default function DiplomacyPage() {
   const [isLoading, setIsLoading] = useState(true);
 
   useEffect(() => {
-    loadDiplomacyData();
+    // Stagger initial load to prevent API rate limiting
+    const randomDelay = Math.random() * 350 + 125; // Random delay between 125-475ms
+    const timer = setTimeout(() => {
+      loadDiplomacyData();
+    }, randomDelay);
+
+    return () => clearTimeout(timer);
   }, []);
 
   const loadDiplomacyData = async () => {
     try {
+      // Always re-fetch user and nation data to get the latest state
       const user = await User.me();
       const nations = await Nation.filter({ created_by: user.email });
       
       if (nations.length > 0) {
-        const userNation = nations[0];
-        setNation(userNation);
+        const initialNation = nations[0];
+        
+        // Cache-busting: Re-fetch the nation by ID to ensure we have the absolute latest data
+        const freshNation = await Nation.get(initialNation.id);
+        setNation(freshNation);
 
-        const [allianceData] = await Promise.all([
-          Alliance.list("-created_date")
-        ]);
+        // Fetch only active alliances for the directory list
+        const activeAlliancesData = await Alliance.filter({ active: true }, "-created_date");
+        setAlliances(activeAlliancesData);
         
-        setAlliances(allianceData);
-        
-        const userAlliance = allianceData.find(alliance => 
-          alliance.founder_nation_id === userNation.id || 
-          alliance.member_nations.includes(userNation.id)
-        );
-        setMyAlliance(userAlliance || null);
+        // Determine 'myAlliance' based on the fresh nation's alliance_id
+        let myCurrentAlliance = null;
+        if (freshNation.alliance_id) {
+          try {
+            const fetchedAlliance = await Alliance.get(freshNation.alliance_id);
+            // Only set if the fetched alliance exists and is active
+            if (fetchedAlliance && fetchedAlliance.active) {
+              myCurrentAlliance = fetchedAlliance;
+            }
+          } catch (error) {
+            console.log("Alliance referenced by nation.alliance_id not found or inactive, clearing reference");
+            // If the alliance doesn't exist or is inactive, the nation's alliance_id should be cleared
+            // This handles edge cases where the alliance was deleted/merged but nation wasn't updated
+          }
+        }
+        setMyAlliance(myCurrentAlliance);
+
+      } else {
+        // If no nation, clear all related state
+        setNation(null);
+        setAlliances([]);
+        setMyAlliance(null);
       }
     } catch (error) {
       console.error("Error loading diplomacy data:", error);
+      // Reset to safe state on error
+      setNation(null);
+      setAlliances([]);
+      setMyAlliance(null);
     }
     setIsLoading(false);
   };
@@ -94,6 +126,76 @@ export default function DiplomacyPage() {
   }
 
   const activeAlliances = alliances.filter(a => a.active);
+
+  // Define tabs configuration
+  const tabsConfig = [
+    {
+      id: 'directory',
+      label: 'Alliance Directory',
+      icon: Search,
+      component: AllianceDirectory,
+      props: { alliances: activeAlliances, nation, myAlliance, onUpdate: loadDiplomacyData }
+    },
+    {
+      id: 'create',
+      label: 'Create Alliance',
+      icon: Plus,
+      component: CreateAlliance,
+      props: { nation, hasAlliance: !!myAlliance, onUpdate: loadDiplomacyData },
+      show: !myAlliance // Only show if user has no alliance
+    },
+    {
+      id: 'my-alliance',
+      label: 'My Alliance',
+      icon: Shield,
+      component: MyAlliance,
+      props: { alliance: myAlliance, nation, onUpdate: loadDiplomacyData },
+      show: !!myAlliance // Only show if user has an alliance
+    },
+    {
+      id: 'members',
+      label: 'Members',
+      icon: Users,
+      component: AllianceMembers,
+      props: { alliance: myAlliance, currentUserNation: nation, onUpdate: loadDiplomacyData },
+      show: !!myAlliance
+    },
+    {
+      id: 'roles',
+      label: 'Roles',
+      icon: UserCog,
+      component: RoleManagement,
+      props: { alliance: myAlliance, nation, onUpdate: loadDiplomacyData },
+      show: !!myAlliance
+    },
+    {
+      id: 'invitations',
+      label: 'Invitations',
+      icon: Mail,
+      component: AllianceInvitations,
+      props: { nation, onUpdate: loadDiplomacyData },
+      show: !!myAlliance // Existing code puts this under myAlliance condition
+    },
+    {
+      id: 'treaties',
+      label: 'Treaties',
+      icon: Handshake,
+      component: TreatyManagement,
+      props: { myAlliance, nation, onUpdate: loadDiplomacyData },
+      show: !!myAlliance
+    },
+    {
+      id: 'merge-proposals',
+      label: 'Merger Proposals',
+      icon: Users,
+      component: MergeProposals,
+      props: { alliance: myAlliance, nation, onUpdate: loadDiplomacyData },
+      show: !!myAlliance
+    },
+  ];
+
+  // Filter tabs based on the 'show' property
+  const visibleTabs = tabsConfig.filter(tab => tab.show === undefined || tab.show);
 
   return (
     <div className="p-6 md:p-8">
@@ -195,104 +297,21 @@ export default function DiplomacyPage() {
         </div>
 
         {/* Main Diplomacy Tabs */}
-        <Tabs defaultValue={myAlliance ? "overview" : "directory"} className="w-full">
-          <TabsList className={`grid w-full ${myAlliance ? 'grid-cols-6' : 'grid-cols-2'} bg-slate-800/50`}>
-            <TabsTrigger value="directory" className="data-[state=active]:bg-slate-700">
-              Alliance Directory
-            </TabsTrigger>
-            
-            {!myAlliance && (
-              <TabsTrigger value="create" className="data-[state=active]:bg-slate-700">
-                Create Alliance
+        <Tabs defaultValue={myAlliance ? "my-alliance" : "directory"} className="w-full">
+          <TabsList className={`grid w-full grid-cols-${visibleTabs.length} bg-slate-800/50`}>
+            {visibleTabs.map(tab => (
+              <TabsTrigger key={tab.id} value={tab.id} className="data-[state=active]:bg-slate-700">
+                {tab.icon && React.createElement(tab.icon, { className: "w-4 h-4 mr-1" })}
+                {tab.label}
               </TabsTrigger>
-            )}
-            
-            {myAlliance && (
-              <>
-                <TabsTrigger value="overview" className="data-[state=active]:bg-slate-700">
-                  My Alliance
-                </TabsTrigger>
-                <TabsTrigger value="members" className="data-[state=active]:bg-slate-700">
-                  <Users className="w-4 h-4 mr-1" />
-                  Members
-                </TabsTrigger>
-                <TabsTrigger value="roles" className="data-[state=active]:bg-slate-700">
-                  <UserCog className="w-4 h-4 mr-1" />
-                  Roles
-                </TabsTrigger>
-                <TabsTrigger value="invitations" className="data-[state=active]:bg-slate-700">
-                  <Mail className="w-4 h-4 mr-1" />
-                  Invitations
-                </TabsTrigger>
-                <TabsTrigger value="treaties" className="data-[state=active]:bg-slate-700">
-                  <Handshake className="w-4 h-4 mr-1" />
-                  Treaties
-                </TabsTrigger>
-              </>
-            )}
+            ))}
           </TabsList>
           
-          <TabsContent value="directory" className="mt-6">
-            <AllianceDirectory 
-              alliances={activeAlliances} 
-              nation={nation}
-              myAlliance={myAlliance}
-              onUpdate={loadDiplomacyData}
-            />
-          </TabsContent>
-          
-          {!myAlliance && (
-            <TabsContent value="create" className="mt-6">
-              <CreateAlliance 
-                nation={nation}
-                hasAlliance={!!myAlliance}
-                onUpdate={loadDiplomacyData}
-              />
+          {visibleTabs.map(tab => (
+            <TabsContent key={tab.id} value={tab.id} className="mt-6">
+              {React.createElement(tab.component, tab.props)}
             </TabsContent>
-          )}
-          
-          {myAlliance && (
-            <>
-              <TabsContent value="overview" className="mt-6">
-                <MyAlliance 
-                  alliance={myAlliance}
-                  nation={nation}
-                  onUpdate={loadDiplomacyData}
-                />
-              </TabsContent>
-              
-              <TabsContent value="members" className="mt-6">
-                <AllianceMembers 
-                  alliance={myAlliance}
-                  currentUserNation={nation}
-                  onUpdate={loadDiplomacyData}
-                />
-              </TabsContent>
-
-              <TabsContent value="roles" className="mt-6">
-                <RoleManagement 
-                  alliance={myAlliance}
-                  nation={nation}
-                  onUpdate={loadDiplomacyData}
-                />
-              </TabsContent>
-              
-              <TabsContent value="invitations" className="mt-6">
-                <AllianceInvitations 
-                  nation={nation}
-                  onUpdate={loadDiplomacyData}
-                />
-              </TabsContent>
-
-              <TabsContent value="treaties" className="mt-6">
-                <TreatyManagement 
-                  myAlliance={myAlliance}
-                  nation={nation}
-                  onUpdate={loadDiplomacyData}
-                />
-              </TabsContent>
-            </>
-          )}
+          ))}
         </Tabs>
       </div>
     </div>

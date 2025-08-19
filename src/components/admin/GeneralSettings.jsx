@@ -3,33 +3,11 @@ import React from 'react';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Settings, Zap, Building, Coins, ChevronDown, ChevronRight, Clock } from "lucide-react";
+import { Settings, Zap, Building, Coins, ChevronDown, ChevronRight, Clock, Target } from "lucide-react";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { Button } from "@/components/ui/button";
-
-const InputField = ({ label, name, value, onChange, type = "number", description, className = "", step, placeholder, min, max }) => (
-    <div className="space-y-2">
-        <Label htmlFor={name} className="text-slate-300">{label}</Label>
-        <Input
-            type={type}
-            id={name}
-            name={name}
-            value={value || (value === 0 ? 0 : '')}
-            onChange={(e) => {
-                // Parse value to number if type is 'number', otherwise keep as string
-                const val = type === 'number' ? (e.target.value === '' ? null : parseFloat(e.target.value)) : e.target.value;
-                onChange(name, val); // Call parent's onChange with name and parsed value
-            }}
-            className={`bg-slate-700 border-slate-600 text-white ${className}`}
-            step={step}
-            placeholder={placeholder}
-            min={min}
-            max={max}
-        />
-        {description && <p className="text-xs text-slate-400">{description}</p>}
-    </div>
-);
+import { InputField } from './shared/InputField';
 
 export default function GeneralSettings({ config, onUpdate }) {
     const [expandedBuildings, setExpandedBuildings] = React.useState({});
@@ -44,7 +22,7 @@ export default function GeneralSettings({ config, onUpdate }) {
     };
 
     const improvementTypes = [
-        'banks', 'factories', 'shopping_malls', 'corporate_offices', 'logistics_hubs',
+        'banks', 'factories', 'shopping_malls', 'corporate_officers', 'logistics_hubs',
         'hospitals', 'schools', 'coal_power_plants', 'nuclear_power_plants',
         'uranium_mines', 'coal_mines', 'iron_mines', 'steel_mills', 'aluminum_smelters',
         'bauxite_mines', 'oil_wells', 'farms', 'copper_mines', 'gold_mines',
@@ -54,11 +32,11 @@ export default function GeneralSettings({ config, onUpdate }) {
     ];
 
     const resourceProductionTypes = [
-        'uranium_mines', 'coal_mines', 'iron_mines', 'steel_mills', 'aluminum_smelters',
-        'bauxite_mines', 'oil_wells', 'farms', 'copper_mines', 'gold_mines',
-        'diamond_mines', 'forestry'
+        'oil_wells', 'coal_mines', 'iron_mines', 'steel_mills', 'aluminum_smelters',
+        'bauxite_mines', 'farms', 'copper_mines', 'gold_mines', 'diamond_mines',
+        'uranium_mines', 'forestry'
     ];
-
+    
     const specificLimitImprovements = ['military_bases', 'airports', 'seaports', 'bomb_factories', 'high_energy_weapons_center'];
 
     const generalLimitImprovements = improvementTypes.filter(
@@ -104,16 +82,12 @@ export default function GeneralSettings({ config, onUpdate }) {
 
     return (
         <div className="space-y-6">
-            {/* General Game Settings Card - Infrastructure & City Creation */}
             <Card className="bg-slate-800/80 border-slate-700">
                 <CardHeader>
-                    <CardTitle className="text-white flex items-center gap-2">
-                        <Settings className="w-5 h-5 text-gray-400" />
-                        General Game Settings
-                    </CardTitle>
+                    <CardTitle className="text-white">General Game Settings</CardTitle>
+                    <CardDescription>Configure core game mechanics and timing</CardDescription>
                 </CardHeader>
-                <CardContent className="space-y-8">
-                    {/* Infrastructure Configuration */}
+                <CardContent className="space-y-6">
                     <div className="space-y-4 p-4 border border-slate-700 rounded-lg">
                         <h3 className="text-lg font-semibold text-white flex items-center gap-2">
                             <Zap className="w-5 h-5 text-yellow-400" /> Infrastructure
@@ -148,7 +122,6 @@ export default function GeneralSettings({ config, onUpdate }) {
                         </div>
                     </div>
 
-                    {/* City Creation Costs */}
                     <div className="space-y-4 p-4 border border-slate-700 rounded-lg">
                         <h3 className="text-lg font-semibold text-white flex items-center gap-2">
                             <Building className="w-5 h-5 text-green-400" /> City Creation Costs
@@ -187,17 +160,16 @@ export default function GeneralSettings({ config, onUpdate }) {
                         </div>
                     </div>
 
-                    {/* Game Timing Settings - Added */}
                     <div className="space-y-4 p-4 border border-slate-700 rounded-lg">
                         <h3 className="text-lg font-semibold text-white flex items-center gap-2">
                             <Clock className="w-5 h-5 text-purple-400" /> Game Timing
                         </h3>
-                        <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                        <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
                             <InputField
                                 label="Turn Duration (Minutes)"
                                 name="turn_duration_minutes"
                                 value={config.turn_duration_minutes}
-                                onChange={onUpdate}
+                                onChange={(name, val) => onUpdate(name, val === null ? 60 : Math.floor(val))}
                                 type="number"
                                 min="1"
                                 description="How long each game turn lasts."
@@ -206,18 +178,27 @@ export default function GeneralSettings({ config, onUpdate }) {
                                 label="Market Ticker Speed (Seconds)"
                                 name="market_ticker_speed_seconds"
                                 value={config.market_ticker_speed_seconds}
-                                onChange={onUpdate}
+                                onChange={(name, val) => onUpdate(name, val === null ? 30 : Math.floor(val))}
                                 type="number"
                                 min="5"
                                 max="120"
                                 description="Time for the market ticker to complete one full cycle."
+                            />
+                            <InputField
+                                label="Turns Per Game Day"
+                                name="turns_per_game_day"
+                                value={config.turns_per_game_day || 24}
+                                onChange={(name, val) => onUpdate(name, val === null ? 24 : Math.floor(val))}
+                                type="number"
+                                min="1"
+                                max="100"
+                                description="How many game turns equal one in-game day. Used for calculating the Strata Date."
                             />
                         </div>
                     </div>
                 </CardContent>
             </Card>
 
-            {/* Economic Configuration Card - Global Settings (Refunds) */}
             <Card className="bg-slate-800/80 border-slate-700">
                 <CardHeader>
                     <CardTitle className="text-white flex items-center gap-2">
@@ -257,7 +238,6 @@ export default function GeneralSettings({ config, onUpdate }) {
                 </CardContent>
             </Card>
 
-            {/* Economic Configuration Card - Building Details (Tabs) */}
             <Card className="bg-slate-800/80 border-slate-700">
                 <CardHeader>
                     <CardTitle className="text-white flex items-center gap-2">
@@ -297,19 +277,17 @@ export default function GeneralSettings({ config, onUpdate }) {
                                             <CollapsibleContent className="mt-2">
                                                 <div className="p-4 bg-slate-800/50 rounded-lg border border-slate-600">
                                                     <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                                                        {/* Monetary Cost */}
                                                         <div className="space-y-4">
                                                             <h5 className="text-amber-400 font-medium">Monetary Cost</h5>
                                                             <InputField
                                                                 label="Cost ($)"
                                                                 name={`city_improvement_costs.${improvement}.money`}
-                                                                value={config.city_improvement_costs?.[improvement]?.money || 0}
+                                                                value={config.city_improvement_costs?.[improvement]?.money}
                                                                 onChange={onUpdate}
                                                                 placeholder="0"
                                                             />
                                                         </div>
                                                         
-                                                        {/* Resource Requirements */}
                                                         <div className="space-y-4">
                                                             <h5 className="text-blue-400 font-medium">Resource Requirements</h5>
                                                             <div className="grid grid-cols-2 gap-3">
@@ -318,7 +296,7 @@ export default function GeneralSettings({ config, onUpdate }) {
                                                                         key={resource}
                                                                         label={resource.charAt(0).toUpperCase() + resource.slice(1)}
                                                                         name={`city_improvement_costs.${improvement}.resources.${resource}`}
-                                                                        value={config.city_improvement_costs?.[improvement]?.resources?.[resource] || 0}
+                                                                        value={config.city_improvement_costs?.[improvement]?.resources?.[resource]}
                                                                         onChange={onUpdate}
                                                                         placeholder="0"
                                                                     />
@@ -408,91 +386,25 @@ export default function GeneralSettings({ config, onUpdate }) {
                 </CardContent>
             </Card>
 
-            {/* Specific City Improvement Limits Card */}
             <Card className="bg-slate-800/80 border-slate-700">
                 <CardHeader>
-                    <CardTitle className="text-white">City Improvement Limits</CardTitle>
+                    <CardTitle className="text-white">Specific City Improvement Limits</CardTitle>
                     <CardDescription className="text-slate-400">
                         Set the maximum number of certain unique buildings allowed per city.
                     </CardDescription>
                 </CardHeader>
                 <CardContent className="space-y-4">
                     <div className="grid grid-cols-1 md:grid-cols-5 gap-4">
-                        <div>
-                            <Label htmlFor="limit-military_bases" className="text-slate-300">Military Bases</Label>
-                            <Input
-                                id="limit-military_bases"
-                                type="number"
-                                name="city_improvement_limits.military_bases"
-                                value={config.city_improvement_limits?.military_bases || ''}
-                                onChange={(e) => {
-                                    const val = e.target.value === '' ? null : parseFloat(e.target.value);
-                                    onUpdate('city_improvement_limits.military_bases', val);
-                                }}
-                                className="bg-slate-700 border-slate-600 text-white"
+                        {specificLimitImprovements.map(improvement => (
+                            <InputField
+                                key={improvement}
+                                label={improvement.replace(/_/g, ' ').split(' ').map(word => word.charAt(0).toUpperCase() + word.slice(1)).join(' ')}
+                                name={`city_improvement_limits.${improvement}`}
+                                value={config.city_improvement_limits?.[improvement]}
+                                onChange={onUpdate}
                                 placeholder="No Limit"
                             />
-                        </div>
-                        <div>
-                            <Label htmlFor="limit-airports" className="text-slate-300">Airports</Label>
-                            <Input
-                                id="limit-airports"
-                                type="number"
-                                name="city_improvement_limits.airports"
-                                value={config.city_improvement_limits?.airports || ''}
-                                onChange={(e) => {
-                                    const val = e.target.value === '' ? null : parseFloat(e.target.value);
-                                    onUpdate('city_improvement_limits.airports', val);
-                                }}
-                                className="bg-slate-700 border-slate-600 text-white"
-                                placeholder="No Limit"
-                            />
-                        </div>
-                        <div>
-                            <Label htmlFor="limit-seaports" className="text-slate-300">Seaports</Label>
-                            <Input
-                                id="limit-seaports"
-                                type="number"
-                                name="city_improvement_limits.seaports"
-                                value={config.city_improvement_limits?.seaports || ''}
-                                onChange={(e) => {
-                                    const val = e.target.value === '' ? null : parseFloat(e.target.value);
-                                    onUpdate('city_improvement_limits.seaports', val);
-                                }}
-                                className="bg-slate-700 border-slate-600 text-white"
-                                placeholder="No Limit"
-                            />
-                        </div>
-                        <div>
-                            <Label htmlFor="limit-bomb_factories" className="text-slate-300">Bomb Factories</Label>
-                            <Input
-                                id="limit-bomb_factories"
-                                type="number"
-                                name="city_improvement_limits.bomb_factories"
-                                value={config.city_improvement_limits?.bomb_factories || ''}
-                                onChange={(e) => {
-                                    const val = e.target.value === '' ? null : parseFloat(e.target.value);
-                                    onUpdate('city_improvement_limits.bomb_factories', val);
-                                }}
-                                className="bg-slate-700 border-slate-600 text-white"
-                                placeholder="No Limit"
-                            />
-                        </div>
-                        <div>
-                            <Label htmlFor="limit-high_energy_weapons_center" className="text-slate-300">High Energy Weapons Center</Label>
-                            <Input
-                                id="limit-high_energy_weapons_center"
-                                type="number"
-                                name="city_improvement_limits.high_energy_weapons_center"
-                                value={config.city_improvement_limits?.high_energy_weapons_center || ''}
-                                onChange={(e) => {
-                                    const val = e.target.value === '' ? null : parseFloat(e.target.value);
-                                    onUpdate('city_improvement_limits.high_energy_weapons_center', val);
-                                }}
-                                className="bg-slate-700 border-slate-600 text-white"
-                                placeholder="No Limit"
-                            />
-                        </div>
+                        ))}
                     </div>
                 </CardContent>
             </Card>

@@ -1,35 +1,12 @@
-
 import React from 'react';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { Zap, Factory } from 'lucide-react';
+import { InputField } from './shared/InputField'; // Import the new shared component
 
 export default function PowerPlantSettings({ config, onUpdate }) {
     if (!config) return null;
 
     const powerPlants = ['coal_power_plants', 'nuclear_power_plants'];
-
-    const InputField = ({ label, name, value, onChange, type = "number", step, min, max, description }) => (
-        <div className="space-y-2">
-            <Label htmlFor={name} className="text-slate-300 text-sm">{label}</Label>
-            <Input
-                type={type}
-                id={name}
-                name={name}
-                value={value || (value === 0 ? 0 : '')}
-                onChange={(e) => {
-                    const val = type === 'number' ? (e.target.value === '' ? null : e.target.value) : e.target.value;
-                    onChange(name, val);
-                }}
-                className="bg-slate-700 border-slate-600 text-white"
-                step={step}
-                min={min}
-                max={max}
-            />
-            {description && <p className="text-xs text-slate-400">{description}</p>}
-        </div>
-    );
 
     const getPowerPlantDisplayName = (plantType) => {
         const names = {

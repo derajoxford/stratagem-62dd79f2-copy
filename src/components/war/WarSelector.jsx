@@ -4,30 +4,32 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Swords, Shield, Target, Clock } from "lucide-react";
 
-export default function WarSelector({ wars, selectedWar, onSelectWar, myNation, allNations }) {
+export default function WarSelector({ wars, selectedWarId, onSelectWar, myNationId, allNations }) {
     if (!wars || wars.length === 0) {
         return null;
     }
 
     const getOpponentNation = (war) => {
-        const opponentId = war.attacker_nation_id === myNation.id ? 
+        const opponentId = war.attacker_nation_id === myNationId ? 
             war.defender_nation_id : war.attacker_nation_id;
         return allNations.find(n => n.id === opponentId);
     };
 
     const getWarRole = (war) => {
-        return war.attacker_nation_id === myNation.id ? 'Attacking' : 'Defending';
+        return war.attacker_nation_id === myNationId ? 'Attacking' : 'Defending';
     };
 
     const getResistanceStatus = (war) => {
-        const isAttacker = war.attacker_nation_id === myNation.id;
+        const isAttacker = war.attacker_nation_id === myNationId;
         const opponentResistance = isAttacker ? 
             war.defender_resistance_points : war.attacker_resistance_points;
-        const startingResistance = war.starting_resistance || 25;
+        const startingResistance = war.starting_resistance || 100; // Use 100 as default
         
+        const currentResistance = opponentResistance ?? startingResistance;
+
         return {
-            current: opponentResistance || startingResistance,
-            percentage: Math.max(0, ((opponentResistance || startingResistance) / startingResistance) * 100)
+            current: currentResistance,
+            percentage: Math.max(0, (currentResistance / startingResistance) * 100)
         };
     };
 
@@ -45,7 +47,7 @@ export default function WarSelector({ wars, selectedWar, onSelectWar, myNation, 
                         const opponent = getOpponentNation(war);
                         const role = getWarRole(war);
                         const resistance = getResistanceStatus(war);
-                        const isSelected = selectedWar?.id === war.id;
+                        const isSelected = selectedWarId === war.id;
                         
                         return (
                             <div
@@ -55,7 +57,7 @@ export default function WarSelector({ wars, selectedWar, onSelectWar, myNation, 
                                         ? 'bg-red-500/20 border-red-500/50' 
                                         : 'bg-slate-700/50 border-slate-600 hover:border-slate-500'
                                 }`}
-                                onClick={() => onSelectWar(war)}
+                                onClick={() => onSelectWar(war.id)}
                             >
                                 <div className="flex items-start justify-between mb-3">
                                     <div>
@@ -100,7 +102,7 @@ export default function WarSelector({ wars, selectedWar, onSelectWar, myNation, 
                                 <div className="flex items-center justify-between">
                                     <div className="flex items-center gap-1 text-xs text-slate-500">
                                         <Clock className="w-3 h-3" />
-                                        {war.battle_log?.length || 0} battles
+                                        {war.total_battles || 0} battles
                                     </div>
                                     {isSelected && (
                                         <Badge className="bg-amber-500/20 text-amber-400 border-amber-500/30">

@@ -1,13 +1,11 @@
 
 
 import React, { useState, useEffect } from "react";
-import { Link, useLocation } from "react-router-dom";
 import { createPageUrl } from "@/utils";
-import { User } from "@/api/entities";
+import { User, Nation, Message, GameState, GameConfig, Alliance, War } from "@/api/entities"; // Added War entity
 import {
   Globe,
   Shield,
-  Coins,
   Users,
   Swords,
   Settings,
@@ -15,9 +13,14 @@ import {
   TrendingUp,
   Building2,
   Store,
-  Handshake, // Added Handshake icon
-  Network // Added Network icon for Diplomatic Web
+  Handshake,
+  Network,
+  Mail,
+  LogOut,
+  History, // Added History icon
+  Banknote // Banknote is now used for Economic Dashboard
 } from "lucide-react";
+import { useLocation, Link } from "react-router-dom";
 import {
   Sidebar,
   SidebarContent,
@@ -32,6 +35,8 @@ import {
   SidebarProvider,
   SidebarTrigger 
 } from "@/components/ui/sidebar";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 import TurnTimer from "@/components/dashboard/TurnTimer";
 
 const navigationItems = [
@@ -54,16 +59,23 @@ const navigationItems = [
     description: "Armed forces"
   },
   {
-    title: "Economy",
-    url: createPageUrl("Economy"),
-    icon: Coins,
-    description: "Resources & trade"
+    title: "Economic Dashboard", // Changed from "Economy"
+    url: createPageUrl("EconomicDashboard"), // Changed URL
+    icon: Banknote, // Changed icon from Coins to Banknote
+    description: "Finances & Resources" // Changed description
   },
+  // The "Banking" navigation item has been removed as "Economic Dashboard" now covers its functionality.
   {
     title: "Marketplace",
     url: createPageUrl("Marketplace"),
     icon: Store,
     description: "Global trade"
+  },
+  {
+    title: "Communications",
+    url: createPageUrl("Communications"),
+    icon: Mail,
+    description: "Messages & alerts"
   },
   {
     title: "Diplomacy",
@@ -96,6 +108,12 @@ const navigationItems = [
     description: "Active conflicts"
   },
   {
+    title: "War History",
+    url: createPageUrl("WarHistory"),
+    icon: History,
+    description: "Review past conflicts"
+  },
+  {
     title: "Game Admin",
     url: createPageUrl("Admin"),
     icon: Settings,
@@ -106,18 +124,120 @@ const navigationItems = [
 export default function Layout({ children, currentPageName }) {
   const location = useLocation();
   const [user, setUser] = useState(null);
+  const [unreadMessages, setUnreadMessages] = useState(0);
+  const [gameState, setGameState] = useState(null);
+  const [gameConfig, setGameConfig] = useState(null);
+  const [alliances, setAlliances] = useState([]);
+  const [wars, setWars] = useState([]);
+
+  const loadData = async () => {
+    try {
+      // Load user first - most critical
+      let currentUser;
+      try {
+        currentUser = await User.me();
+        setUser(currentUser);
+      } catch (userError) {
+        console.log("User not logged in:", userError);
+        setUser(null);
+        setUnreadMessages(0);
+        setGameState(null);
+        setGameConfig({}); // Set to empty object for safety
+        setAlliances([]);
+        setWars([]);
+        return; // Exit early if no user
+      }
+
+      // Load user-specific data
+      if (currentUser && currentUser.email) {
+        try {
+          const nations = await Nation.filter({ created_by: currentUser.email, active: true });
+          if (nations && nations.length > 0) {
+            const myNation = nations[0];
+            const unread = await Message.filter({ recipient_nation_id: myNation.id, is_read: false });
+            setUnreadMessages(unread ? unread.length : 0);
+          } else {
+            setUnreadMessages(0);
+          }
+        } catch (messageError) {
+          console.warn("Could not load messages:", messageError);
+          setUnreadMessages(0);
+        }
+      } else {
+        setUnreadMessages(0); // If no user or no email, ensure unread is 0
+      }
+
+      // Load global game data with individual error handling
+      try {
+        const gameStateData = await GameState.list();
+        setGameState(gameStateData && gameStateData.length > 0 ? gameStateData[0] : null);
+      } catch (gameStateError) {
+        console.warn("Could not load game state:", gameStateError);
+        setGameState(null);
+      }
+
+      try {
+        const gameConfigData = await GameConfig.list();
+        let parsedConfig = {};
+        if (gameConfigData && gameConfigData.length > 0 && gameConfigData[0].config_data_json) {
+          try {
+            parsedConfig = JSON.parse(gameConfigData[0].config_data_json);
+          } catch (parseError) {
+            console.warn("Failed to parse game config JSON:", parseError);
+          }
+        }
+        setGameConfig(parsedConfig);
+      } catch (configError) {
+        console.warn("Could not load game config:", configError);
+        setGameConfig({}); // Set to empty object for safety
+      }
+
+      try {
+        const alliancesData = await Alliance.filter({ active: true });
+        setAlliances(alliancesData || []);
+      } catch (allianceError) {
+        console.warn("Could not load alliances:", allianceError);
+        setAlliances([]);
+      }
+
+      try {
+        const warsData = await War.filter({ status: 'active' }); // FIX: Changed 'Active' to 'active'
+        setWars(warsData || []);
+      } catch (warError) {
+        console.warn("Could not load wars:", warError);
+        setWars([]);
+      }
+
+    } catch (error) {
+      console.error("Critical error loading layout data:", error);
+      // Don't throw - set safe defaults
+      setUser(null);
+      setUnreadMessages(0);
+      setGameState(null);
+      setGameConfig({});
+      setAlliances([]);
+      setWars([]);
+    }
+  };
 
   useEffect(() => {
-    loadUser();
+    // Stagger layout data loading to prevent API bombardment on navigation
+    const randomDelay = Math.random() * 200 + 50; // Random delay between 50-250ms
+    const timer = setTimeout(() => {
+      loadData();
+    }, randomDelay);
+
+    // SIGNIFICANTLY reduce refresh frequency to prevent rate limiting
+    const intervalId = setInterval(loadData, 120000); // Changed from 60s to 120s (2 minutes)
+    return () => {
+      clearTimeout(timer);
+      clearInterval(intervalId);
+    };
   }, []);
 
-  const loadUser = async () => {
-    try {
-      const currentUser = await User.me();
-      setUser(currentUser);
-    } catch (error) {
-      console.error("Error loading user:", error);
-    }
+  const handleLogout = async () => {
+    await User.logout();
+    window.location.href = '/'; // Redirect to home/login to clear state
   };
 
   const filteredNavigationItems = navigationItems.filter((item) => {
@@ -199,22 +319,29 @@ export default function Layout({ children, currentPageName }) {
       <div className="min-h-screen flex w-full bg-slate-900">
         <Sidebar className="border-r border-slate-700 bg-slate-900" style={{ backgroundColor: '#0f172a' }}>
           <SidebarHeader className="border-b border-slate-700 p-6" style={{ backgroundColor: '#0f172a' }}>
-            <div className="flex items-center gap-3">
-              <div className="w-10 h-10 bg-gradient-to-br from-amber-400 to-amber-600 rounded-lg flex items-center justify-center glow-effect">
-                <Globe className="w-6 h-6 text-slate-900" />
+            <div className="flex items-center justify-between w-full">
+              <div className="flex items-center gap-3">
+                <div className="w-10 h-10 bg-gradient-to-br from-amber-400 to-amber-600 rounded-lg flex items-center justify-center glow-effect">
+                  <Globe className="w-6 h-6 text-slate-900" />
+                </div>
+                <div>
+                  <h2 className="font-bold text-xl text-amber-400">Stratagem</h2>
+                  <p className="text-xs text-slate-400">Command Center</p>
+                </div>
               </div>
-              <div>
-                <h2 className="font-bold text-xl text-amber-400">Stratagem</h2>
-                <p className="text-xs text-slate-400">Command Center</p>
-              </div>
+              {unreadMessages > 0 && (
+                <Link to={createPageUrl("Communications")}>
+                    <Badge variant="destructive" className="h-6 animate-pulse cursor-pointer flex items-center gap-1.5 px-2">
+                        <Mail className="w-4 h-4"/>
+                        {unreadMessages}
+                    </Badge>
+                </Link>
+              )}
             </div>
           </SidebarHeader>
 
           <SidebarContent className="p-4" style={{ backgroundColor: '#0f172a' }}>
             <SidebarGroup>
-                <div className="px-3 py-2 mb-2">
-                    <TurnTimer />
-                </div>
               <SidebarGroupLabel className="text-xs font-medium text-amber-400 uppercase tracking-wider px-3 py-3">
                 Command Modules
               </SidebarGroupLabel>
@@ -234,6 +361,9 @@ export default function Layout({ children, currentPageName }) {
                             <div className="font-medium">{item.title}</div>
                             <div className="text-xs opacity-70">{item.description}</div>
                           </div>
+                          {item.title === "Communications" && unreadMessages > 0 && (
+                            <Badge variant="destructive" className="h-6">{unreadMessages}</Badge>
+                          )}
                         </Link>
                       </SidebarMenuButton>
                     </SidebarMenuItem>
@@ -247,36 +377,38 @@ export default function Layout({ children, currentPageName }) {
                 Intelligence
               </SidebarGroupLabel>
               <SidebarGroupContent>
-                <div className="px-3 py-2 space-y-3">
-                  <div className="flex items-center justify-between text-sm">
-                    <span className="text-slate-400">Global Tensions</span>
-                    <div className="flex items-center gap-1">
-                      <TrendingUp className="w-3 h-3 text-red-400" />
-                      <span className="text-red-400 font-medium">High</span>
-                    </div>
-                  </div>
-                  <div className="flex items-center justify-between text-sm">
-                    <span className="text-slate-400">Active Wars</span>
-                    <span className="text-amber-400 font-bold">0</span>
-                  </div>
-                  <div className="flex items-center justify-between text-sm">
-                    <span className="text-slate-400">Market Activity</span>
-                    <span className="text-green-400 font-medium">Stable</span>
-                  </div>
+                <div className="px-3 py-2">
+                  <TurnTimer 
+                    gameState={gameState}
+                    gameConfig={gameConfig}
+                    alliances={alliances}
+                    wars={wars}
+                  />
                 </div>
               </SidebarGroupContent>
             </SidebarGroup>
           </SidebarContent>
 
           <SidebarFooter className="border-t border-slate-700 p-4" style={{ backgroundColor: '#0f172a' }}>
-            <div className="flex items-center gap-3">
-              <div className="w-8 h-8 bg-gradient-to-br from-slate-600 to-slate-700 rounded-full flex items-center justify-center">
-                <span className="text-slate-200 font-medium text-sm">C</span>
+            <div className="flex items-center justify-between gap-3">
+              <div className="flex items-center gap-3 flex-1 min-w-0">
+                <div className="w-8 h-8 bg-gradient-to-br from-slate-600 to-slate-700 rounded-full flex items-center justify-center">
+                  <span className="text-slate-200 font-medium text-sm">{user?.full_name?.charAt(0) || 'C'}</span>
+                </div>
+                <div className="flex-1 min-w-0">
+                  <p className="font-medium text-slate-200 text-sm truncate">{user?.full_name || 'Commander'}</p>
+                  <p className="text-xs text-slate-400 truncate">{user?.email || 'Strategic Operations'}</p>
+                </div>
               </div>
-              <div className="flex-1 min-w-0">
-                <p className="font-medium text-slate-200 text-sm truncate">Commander</p>
-                <p className="text-xs text-slate-400 truncate">Strategic Operations</p>
-              </div>
+              <Button
+                  variant="ghost"
+                  size="icon"
+                  onClick={handleLogout}
+                  className="text-slate-400 hover:text-amber-400 hover:bg-slate-700"
+                  aria-label="Log out"
+                >
+                  <LogOut className="w-5 h-5" />
+              </Button>
             </div>
           </SidebarFooter>
         </Sidebar>
